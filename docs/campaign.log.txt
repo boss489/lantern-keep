@@ -1,0 +1,46 @@
+
+> lantern-keep@1.0.0 test:campaign
+> node --import tsx tests/campaign.ts
+
+[campaign/volt] fresh Chromium 390x844 DPR 1 touch, bloom+volt, accelerated rAF +100 ms per rendered frame, UI speed 3x
+[campaign/star] fresh Chromium 390x844 DPR 1 touch, frost+star, accelerated rAF +100 ms per rendered frame, UI speed 3x
+[campaign/volt] 1/12 이슬 오솔길 WIN, waves=4 stars=3 running=3/36 bosses=0 coins=85 gems=3
+[campaign/star] 1/12 이슬 오솔길 WIN, waves=4 stars=3 running=3/36 bosses=0 coins=85 gems=3
+[campaign/volt] 2/12 졸졸 개울 WIN, waves=4 stars=3 running=6/36 bosses=0 coins=175 gems=6
+[campaign/star] 2/12 졸졸 개울 WIN, waves=4 stars=3 running=6/36 bosses=0 coins=175 gems=6
+[campaign/volt] screenshot docs/screenshots/campaign-volt-fork.png
+[campaign/star] screenshot docs/screenshots/campaign-star-fork.png
+[campaign/volt] 3/12 두 갈래 수풀 WIN, waves=4 stars=3 running=9/36 bosses=0 coins=270 gems=9
+[campaign/star] 3/12 두 갈래 수풀 WIN, waves=4 stars=3 running=9/36 bosses=0 coins=270 gems=9
+[campaign/volt] screenshot docs/screenshots/campaign-volt-boss-4.png
+[campaign/volt] 4/12 사슴왕의 뜰 WIN, waves=5 stars=3 running=12/36 bosses=1 coins=370 gems=15
+[campaign/star] screenshot docs/screenshots/campaign-star-boss-4.png
+[campaign/star] 4/12 사슴왕의 뜰 WIN, waves=5 stars=3 running=12/36 bosses=1 coins=370 gems=15
+[campaign/volt] 5/12 진줏빛 여울 WIN, waves=5 stars=3 running=15/36 bosses=1 coins=475 gems=18
+[campaign/star] 5/12 진줏빛 여울 WIN, waves=5 stars=3 running=15/36 bosses=1 coins=475 gems=18
+[campaign/volt] 6/12 산호 고리 WIN, waves=5 stars=3 running=18/36 bosses=1 coins=585 gems=21
+[campaign/star] 6/12 산호 고리 WIN, waves=5 stars=3 running=18/36 bosses=1 coins=585 gems=21
+[campaign/volt] 7/12 소용돌이 만 WIN, waves=5 stars=3 running=21/36 bosses=1 coins=700 gems=24
+[campaign/star] 7/12 소용돌이 만 WIN, waves=5 stars=3 running=21/36 bosses=1 coins=700 gems=24
+[campaign/volt] screenshot docs/screenshots/campaign-volt-boss-8.png
+[campaign/volt] 8/12 파도 궁전 WIN, waves=5 stars=3 running=24/36 bosses=2 coins=820 gems=30
+[campaign/star] screenshot docs/screenshots/campaign-star-boss-8.png
+[campaign/star] 8/12 파도 궁전 WIN, waves=5 stars=3 running=24/36 bosses=2 coins=820 gems=30
+[campaign/volt] 9/12 별똥 비탈 WIN, waves=6 stars=3 running=27/36 bosses=2 coins=945 gems=33
+[campaign/star] 9/12 별똥 비탈 WIN, waves=6 stars=3 running=27/36 bosses=2 coins=945 gems=33
+[campaign/volt] 10/12 안개 계단 WIN, waves=6 stars=3 running=30/36 bosses=2 coins=1075 gems=36
+[campaign/star] 10/12 안개 계단 WIN, waves=6 stars=3 running=30/36 bosses=2 coins=1075 gems=36
+[campaign/volt] 11/12 세 봉우리 WIN, waves=6 stars=3 running=33/36 bosses=2 coins=1210 gems=39
+[campaign/star] 11/12 세 봉우리 WIN, waves=6 stars=3 running=33/36 bosses=2 coins=1210 gems=39
+[campaign/volt] screenshot docs/screenshots/campaign-volt-boss-12.png
+[campaign/volt] 12/12 그믐의 탑 WIN, waves=6 stars=3 running=36/36 bosses=3 coins=1350 gems=45
+[campaign/volt] screenshot docs/screenshots/campaign-volt-victory.png
+[campaign/volt] PASS 12/12 stages, stars=3,3,3,3,3,3,3,3,3,3,3,3, 61 waves, 520 touchscreen taps, no purchases/ads/training, reload identical
+[campaign/star] screenshot docs/screenshots/campaign-star-boss-12.png
+[campaign/star] 12/12 그믐의 탑 WIN, waves=6 stars=3 running=36/36 bosses=3 coins=1350 gems=45
+[campaign/star] screenshot docs/screenshots/campaign-star-victory.png
+[campaign/star] PASS 12/12 stages, stars=3,3,3,3,3,3,3,3,3,3,3,3, 61 waves, 607 touchscreen taps, no purchases/ads/training, reload identical
+[campaign/star] screenshot docs/screenshots/campaign-star-time.png
+[campaign/star] PASS daily 2026-12-30 map 10 attempt 1, cumulative gems +5 coins +60
+[campaign/star] PASS daily 2026-12-30 map 10 attempt 2, cumulative gems +5 coins +80
+[campaign/star] PASS free skill + two daily wins with one bonus, 740 taps including challenges

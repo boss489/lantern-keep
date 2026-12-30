@@ -1,0 +1,372 @@
+import type { Effect, Enemy, EnemyKind, Game, Mode, Point, Tower, TowerKind, Training } from './model'
+import { ENEMIES, PERKS, TOWERS } from './balance'
+import { STAGES } from './maps'
+export { ENEMIES, PERKS, STAGES, TOWERS }
+
+const TICK = 1 / 50
+const separation = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
+const center = (g: Game, t: Tower) => STAGES[g.stage - 1].pads[t.pad]
+const routes = STAGES.map(stage => stage.paths.map(points => {
+  const lengths = [0]
+  for (let i = 1; i < points.length; i++) {
+    lengths.push(lengths[i - 1] + separation(points[i], points[i - 1]))
+  }
+  return { lengths, points, total: lengths[lengths.length - 1] }
+}))
+function locate(g: Game, e: Enemy) {
+  const { lengths, points } = routes[g.stage - 1][e.path]
+  let a = 0, b = lengths.length - 1
+  while (b > a + 1) {
+    const mid = (a + b) >> 1
+    if (lengths[mid] <= e.distance) a = mid
+    else b = mid
+  }
+  const t = (e.distance - lengths[a]) / (lengths[b] - lengths[a])
+  e.x = points[a].x + t * (points[b].x - points[a].x)
+  e.y = points[a].y + t * (points[b].y - points[a].y)
+}
+
+export function createGame(stage: number, mode: Mode, training: Training, id: string, day: string, seed: number): Game {
+  if (!Number.isInteger(stage) || !STAGES[stage - 1]) throw new RangeError('Unknown stage')
+  const life = 9 + training.life
+  return {
+    stage, mode, id, day, seed, training: { ...training }, phase: 'ready',
+    wave: 0, time: 0, life, maxLife: life, stars: 0, gold: 200 + 10 * training.gold + (mode === 'free' ? 75 : 0),
+    towers: [], enemies: [], effects: [], perks: [], choices: [], seen: [], built: [],
+    upgrades: 0, kills: 0, bosses: 0, spawned: 0, nextSpawn: 0, nextId: 1, remainder: 0,
+  }
+}
+const controllable = (g: Game) => g.phase === 'ready' || g.phase === 'wave'
+const count = (g: Game, perk: string) => g.perks.filter(p => p === perk).length
+export const refund = (t: Tower) => Math.floor(t.spent * 0.7)
+export const upgradeCost = (t: Tower) => Math.round(TOWERS[t.kind].cost * (t.level === 1 ? 0.9 : 1.4))
+export const range = (g: Game, t: Tower) => TOWERS[t.kind].range + (t.level - 1) * 7 + count(g, 'reach') * 10
+export const damage = (g: Game, t: Tower) => Math.round(TOWERS[t.kind].damage * [0, 1, 1.85, 3.1][t.level]
+  * (1 + g.training.power * 0.05 + count(g, 'power') * 0.15))
+
+export function build(g: Game, pad: number, kind: TowerKind): boolean {
+  if (!controllable(g) || !Number.isInteger(pad) || !STAGES[g.stage - 1].pads[pad] ||
+    g.towers.some(t => t.pad === pad) || !Object.hasOwn(TOWERS, kind)) return false
+  const spent = TOWERS[kind].cost
+  if (spent > g.gold) return false
+  g.gold -= spent
+  g.towers.push({ pad, kind, spent, level: 1, cd: 0, shots: 0 })
+  if (!g.built.includes(kind)) g.built.push(kind)
+  return true
+}
+export function upgrade(g: Game, pad: number): boolean {
+  const t = g.towers.find(t => t.pad === pad)
+  if (!controllable(g) || !t || t.level >= 3 || upgradeCost(t) > g.gold) return false
+  const price = upgradeCost(t)
+  g.gold -= price
+  t.spent += price
+  t.level++
+  g.upgrades++
+  return true
+}
+export function sell(g: Game, pad: number): boolean {
+  const i = g.towers.findIndex(t => t.pad === pad)
+  if (!controllable(g) || i < 0) return false
+  g.gold += refund(g.towers.splice(i, 1)[0])
+  return true
+}
+export function startWave(g: Game): boolean {
+  if (g.phase !== 'ready' || g.wave >= STAGES[g.stage - 1].waves.length) return false
+  g.phase = 'wave'
+  g.wave++
+  g.spawned = g.nextSpawn = 0
+  g.effects = []
+  if (g.light) g.light = { used: false, left: 0 }
+  return true
+}
+export function ignite(g: Game): boolean {
+  if (g.phase !== 'wave' || !g.light || g.light.used || !g.enemies.length) return false
+  g.light.used = true
+  g.light.left = 2
+  return true
+}
+export function choose(g: Game, id: string): boolean {
+  if (g.phase !== 'choice' || !g.choices.includes(id)) return false
+  g.perks.push(id)
+  if (id === 'gold') g.gold += 70
+  if (id === 'mend') g.life = Math.min(g.maxLife, g.life + 3)
+  g.choices = []
+  g.phase = 'ready'
+  return true
+}
+
+function effect(g: Game, kind: Effect['kind'], to: Point, extra: Partial<Effect> = {}) {
+  const fx: Effect = { kind, x: to.x, y: to.y, age: 0, duration: 0.3, ...extra }
+  // Never retain an enemy or pad reference inside a serialized effect.
+  if (fx.from) fx.from = { x: fx.from.x, y: fx.from.y }
+  g.effects.push(fx)
+}
+function summon(g: Game, kind: EnemyKind, path: number, distance = 0, scale = 1) {
+  const spec = ENEMIES[kind]
+  const threat = spec.boss ? 1 + g.stage * 0.15
+    : 1 + (g.stage - 1) * 0.033 + (g.wave - 1) * (0.08 + 0.036 * g.stage)
+  const maxHp = Math.round(spec.hp * threat * scale)
+  const e: Enemy = {
+    x: 0, y: 0, distance: Math.max(0, distance), id: g.nextId++, kind, path, maxHp, hp: maxHp, slow: 0,
+    elapsed: 0, ability: kind === 'tide' ? 0 : 2, barrier: 0,
+  }
+  locate(g, e)
+  g.enemies.push(e)
+  if (!g.seen.includes(kind)) g.seen.push(kind)
+  effect(g, 'spawn', e, { radius: spec.boss ? 29 : 13 })
+}
+function skill(g: Game, e: Enemy) {
+  switch (e.kind) {
+    case 'sage':
+      e.ability = 3
+      for (const ally of g.enemies) {
+        if (ally === e || ally.hp <= 0 || ally.hp >= ally.maxHp || separation(e, ally) > 81) continue
+        ally.hp = Math.min(ally.maxHp, ally.hp + Math.min(35, Math.ceil(ally.maxHp * 0.2)))
+        effect(g, 'heal', ally, { from: e, text: '+', duration: 0.52 })
+      }
+      break
+    case 'crown':
+      e.ability = 4
+      summon(g, 'puff', e.path, e.distance, 0.65)
+      summon(g, 'puff', e.path, e.distance - 22, 0.65)
+      effect(g, 'boss', e, { radius: 44, text: '소환', duration: 0.7 })
+      break
+    case 'tide':
+      e.ability = 5
+      e.barrier = Math.ceil(e.maxHp * 0.08)
+      effect(g, 'boss', e, { radius: 34, text: '물결 방패', duration: 0.7 })
+      break
+    case 'eclipse':
+      e.ability = 4
+      for (const t of g.towers) {
+        if (separation(center(g, t), e) <= 96) t.cd = Math.max(1, t.cd)
+      }
+      effect(g, 'boss', e, { radius: 96, text: '포효', duration: 1 })
+      break
+  }
+}
+function move(g: Game, e: Enemy) {
+  const spec = ENEMIES[e.kind]
+  const { total } = routes[g.stage - 1][e.path]
+  e.elapsed += TICK
+  e.slow = Math.max(0, e.slow - TICK)
+  e.ability = Math.max(0, e.ability - TICK)
+  let speed = spec.speed
+  if (g.mode === 'daily') speed *= 1.15
+  if (e.kind === 'dash' && e.distance > total / 2) speed *= 1.3
+  if (e.kind === 'wisp' && !e.slow && e.elapsed % 3 < 1) speed *= 2
+  if (e.slow) speed *= spec.boss ? 0.8 : 0.55
+  e.distance += speed * TICK
+  if (e.distance >= total) {
+    g.life = Math.max(0, g.life - (spec.boss ? g.life : e.kind === 'shell' ? 2 : 1))
+    e.hp = 0
+    effect(g, 'leak', e, { radius: 32, text: spec.boss ? '함락' : e.kind === 'shell' ? '−2' : '−1', duration: 0.55 })
+    return
+  }
+  locate(g, e)
+  if (e.ability === 0 && (spec.boss || e.kind === 'sage')) skill(g, e)
+}
+function split(g: Game, path: number, distance: number) {
+  summon(g, 'puff', path, distance, 0.4)
+  summon(g, 'puff', path, distance - 21, 0.4)
+}
+function hit(g: Game, t: Tower, e: Enemy, base: number) {
+  if (t.kind === 'frost') e.slow = 1.6
+  if (e.kind === 'shell' && t.kind !== 'star') base *= 0.7
+  if (e.kind === 'moth') base *= t.kind === 'volt' ? 1.5 : t.kind === 'bloom' ? 0.5 : 1
+  if (e.kind === 'puff' && t.kind === 'bloom') base *= 1.2
+  if (e.barrier > 0) {
+    const rate = t.kind === 'volt' ? 3 : 1
+    const absorbed = Math.min(e.barrier, Math.round(base * rate))
+    e.barrier -= absorbed
+    base = Math.max(0, base - absorbed / rate)
+  }
+  e.hp -= Math.round(base)
+  if (e.hp > 0) {
+    effect(g, 'hit', e, { duration: 0.14 })
+    return
+  }
+  const boss = ENEMIES[e.kind].boss
+  g.kills++
+  if (boss) g.bosses++
+  g.gold += boss ? 40 : 6
+  effect(g, 'death', e, { radius: boss ? 49 : 17, duration: boss ? 0.75 : 0.38 })
+  if (e.kind === 'bud') {
+    if (g.light?.left) (g.light.buds ??= []).push({ path: e.path, distance: e.distance })
+    else split(g, e.path, e.distance)
+  }
+}
+export function interval(g: Game, t: Tower) {
+  let aura = 0
+  for (const bell of g.towers) {
+    if (bell.kind === 'bell' && bell !== t && separation(center(g, t), center(g, bell)) <= range(g, bell)) {
+      aura = Math.max(aura, (15 + bell.level * 10) / 100)
+    }
+  }
+  return TOWERS[t.kind].interval / (1 + aura + count(g, 'haste') * 0.12)
+}
+
+function fire(g: Game, t: Tower) {
+  t.cd = Math.max(0, t.cd - TICK)
+  if (t.cd > 0) return
+  const from = center(g, t)
+  const reach = range(g, t)
+  let target: Enemy | undefined
+  let best = Infinity
+  for (const e of g.enemies) {
+    if (e.hp <= 0 || separation(e, from) > reach) continue
+    const left = routes[g.stage - 1][e.path].total - e.distance
+    if (left < best) {
+      best = left
+      target = e
+    }
+  }
+  if (!target) return
+  t.shots++
+  t.cd = interval(g, t)
+  const power = damage(g, t)
+  if (t.kind === 'volt') {
+    const struck = new Set<Enemy>()
+    let origin = from
+    while (target) {
+      const current: Enemy = target
+      struck.add(current)
+      effect(g, t.kind, current, { from: origin })
+      hit(g, t, current, power * 0.84 ** (struck.size - 1))
+      if (struck.size === 4) break
+      origin = current
+      target = undefined
+      let nearest = 75
+      for (const e of g.enemies) {
+        if (e.hp <= 0 || struck.has(e)) continue
+        const d = separation(origin, e)
+        if (d <= nearest) {
+          nearest = d
+          target = e
+        }
+      }
+    }
+  } else if (t.kind === 'star') {
+    effect(g, 'star', target, { from, duration: 0.22 })
+    hit(g, t, target, power)
+  } else {
+    const radius = t.kind === 'bloom' ? 59 : t.kind === 'bell' ? reach : 44
+    const impact = t.kind === 'bell' ? from : target
+    effect(g, t.kind, impact, { from, radius, duration: 0.44 })
+    for (const e of g.enemies.slice()) {
+      if (e.hp > 0 && separation(impact, e) <= radius) hit(g, t, e, power)
+    }
+  }
+}
+
+function tick(g: Game) {
+  const stage = STAGES[g.stage - 1]
+  const wave = stage.waves[g.wave - 1]
+  g.time += TICK
+  if (g.effects.length) g.effects = g.effects.filter(fx => (fx.age += TICK) < fx.duration)
+  if (!g.light?.left && g.spawned < wave.length) {
+    g.nextSpawn -= TICK
+    if (g.nextSpawn <= 0) {
+      const offset = g.mode === 'daily' ? Math.abs(g.seed) % stage.paths.length : 0
+      const path = (g.spawned + g.wave + offset) % stage.paths.length
+      summon(g, wave[g.spawned++], path)
+      g.nextSpawn = (1 - 0.026 * (g.stage - 1) - 0.03 * (g.wave - 1)) * (g.mode === 'free' ? 0.75 : 1)
+    }
+  }
+  if (!g.light?.left) for (const e of g.enemies.slice()) move(g, e)
+  if (g.life > 0) for (const tower of g.towers) fire(g, tower)
+  g.enemies = g.enemies.filter(e => e.hp > 0)
+  if (g.light?.left) {
+    const ticksLeft = Math.round(g.light.left / TICK) - 1
+    g.light.left = Math.max(0, ticksLeft * TICK)
+    if (!g.light.left && g.light.buds) {
+      for (const bud of g.light.buds) split(g, bud.path, bud.distance)
+      delete g.light.buds
+    }
+  }
+  if (!g.life) {
+    g.phase = 'lost'
+  } else if (!g.enemies.length && !g.light?.buds?.length && g.spawned === wave.length) {
+    if (g.wave === stage.waves.length) {
+      g.phase = 'won'
+      g.stars = g.life === g.maxLife ? 3 : g.life >= Math.ceil(g.maxLife / 2) ? 2 : 1
+    } else {
+      g.phase = 'choice'
+      g.gold += 35
+      const odd = (g.seed + g.wave + g.stage) % 2 !== 0
+      g.choices = ['power', odd ? 'reach' : 'haste', g.life < g.maxLife && odd ? 'mend' : 'gold']
+    }
+  }
+  if (g.phase !== 'wave' && g.light) g.light.left = 0
+}
+
+// Integer-rate ticks keep movement, shots and ability timers independent of FPS
+// and speed controls. Stop immediately at decisions, even for a long frame.
+export function step(g: Game, seconds: number): void {
+  if (g.phase !== 'wave' || !Number.isFinite(seconds) || seconds <= 0) return
+  g.remainder += seconds
+  while (g.remainder >= TICK - 1e-10 && g.phase === 'wave') {
+    g.remainder = Math.max(0, g.remainder - TICK)
+    tick(g)
+  }
+  if (g.phase !== 'wave' || g.remainder < 1e-10) g.remainder = 0
+}
+
+const bounded = (n: number, max: number) => Number.isFinite(n) && n >= 0 && n <= max
+const integer = (n: number, max: number) => Number.isInteger(n) && bounded(n, max)
+const point = (v: Point) => v && bounded(v.x, 361) && bounded(v.y, 451)
+const has = (table: object, key: string) => typeof key === 'string' && Object.hasOwn(table, key)
+const distinct = (items: string[], table: object) =>
+  Array.isArray(items) && new Set(items).size === items.length && items.every(x => has(table, x))
+const effectKinds = [...Object.keys(TOWERS), 'hit', 'death', 'heal', 'leak', 'boss', 'spawn']
+
+/** Validate saved runs before handing positions or timers to the game loop. */
+export function validGame(value: unknown): value is Game {
+  const g = value as Game
+  if (!g || !integer(g.stage, STAGES.length) || g.stage === 0 ||
+    typeof g.id !== 'string' || !g.id || g.id.length > 128 || !Number.isSafeInteger(g.seed) ||
+    typeof g.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(g.day) ||
+    !['campaign', 'free', 'daily'].includes(g.mode) || !g.training ||
+    ![g.training.power, g.training.life, g.training.gold].every(n => integer(n, 5))) return false
+  const stage = STAGES[g.stage - 1]
+  if (!['ready', 'wave', 'choice', 'won', 'lost'].includes(g.phase) ||
+    !integer(g.wave, stage.waves.length) || (g.wave === 0 && g.phase !== 'ready') ||
+    (g.wave === stage.waves.length && (g.phase === 'ready' || g.phase === 'choice')) ||
+    !integer(g.spawned, stage.waves[g.wave - 1]?.length ?? 0) || !bounded(g.nextSpawn, 2) ||
+    !integer(g.nextId, 2000) || g.nextId === 0 || !bounded(g.remainder, TICK) || !bounded(g.time, 5000) ||
+    g.maxLife !== 9 + g.training.life || !integer(g.life, g.maxLife) || !integer(g.gold, 10000) ||
+    !integer(g.stars, 3) || (g.phase === 'lost') !== (g.life === 0) || (g.phase === 'won') !== (g.stars > 0) ||
+    (g.phase === 'won' && g.wave !== stage.waves.length) ||
+    !integer(g.kills, g.nextId - 1) || !integer(g.bosses, 1) || !integer(g.upgrades, 1000) ||
+    !distinct(g.seen, ENEMIES) || !distinct(g.built, TOWERS) || !distinct(g.choices, PERKS) ||
+    g.choices.length !== (g.phase === 'choice' ? 3 : 0) ||
+    !Array.isArray(g.perks) || g.perks.length !== (g.phase === 'ready' ? g.wave : g.wave - 1) ||
+    !g.perks.every(x => has(PERKS, x))) return false
+  if (g.light !== undefined) {
+    const lamp = g.light
+    if (!lamp || typeof lamp.used !== 'boolean' || !bounded(lamp.left, 2) ||
+      (lamp.used && g.wave === 0) || (lamp.left && (!lamp.used || g.phase !== 'wave'))) return false
+    if (lamp.buds !== undefined && (!lamp.left || !Array.isArray(lamp.buds) ||
+      lamp.buds.length > stage.waves[g.wave - 1].filter(k => k === 'bud').length ||
+      !lamp.buds.every(b => b && integer(b.path, stage.paths.length - 1) &&
+        bounded(b.distance, routes[g.stage - 1][b.path].total)))) return false
+  }
+  if (!Array.isArray(g.towers) || g.towers.length > stage.pads.length ||
+    !g.towers.every(t => t && integer(t.pad, stage.pads.length - 1) && g.built.includes(t.kind) &&
+      integer(t.level, 3) && t.level > 0 && integer(t.shots, 100000) && bounded(t.cd, 2) &&
+      t.spent === TOWERS[t.kind].cost + (t.level >= 2 ? upgradeCost({ ...t, level: 1 }) : 0)
+        + (t.level >= 3 ? upgradeCost({ ...t, level: 2 }) : 0)) ||
+    new Set(g.towers.map(t => t.pad)).size !== g.towers.length) return false
+  if (!Array.isArray(g.enemies) || g.enemies.length > 200 ||
+    (g.enemies.length && g.phase !== 'wave' && g.phase !== 'lost') ||
+    !g.enemies.every(e => point(e) && integer(e.id, g.nextId - 1) && e.id > 0 && g.seen.includes(e.kind) &&
+      integer(e.path, stage.paths.length - 1) && bounded(e.distance, routes[g.stage - 1][e.path].total) &&
+      integer(e.maxHp, 10000) && integer(e.hp, e.maxHp) && e.hp > 0 && bounded(e.slow, 2) &&
+      bounded(e.elapsed, 200) && bounded(e.ability, 5) && integer(e.barrier, 1000)) ||
+    new Set(g.enemies.map(e => e.id)).size !== g.enemies.length) return false
+  return Array.isArray(g.effects) && g.effects.length <= 1000 && g.effects.every(f =>
+    point(f) && effectKinds.includes(f.kind) && (f.from === undefined || point(f.from)) &&
+    (f.radius === undefined || bounded(f.radius, 250)) && (f.text === undefined ||
+      (typeof f.text === 'string' && f.text.length <= 30)) && bounded(f.age, f.duration) &&
+      bounded(f.duration, 2) && f.duration > 0)
+}

@@ -1,0 +1,22 @@
+
+> lantern-keep@1.0.0 test:touch
+> node --import tsx tests/touch.ts
+
+home 320x568 {"clipped":[],"overflow":false,"board":[]}
+home 568x320 {"clipped":[],"overflow":false,"board":[]}
+home 390x844 {"clipped":[],"overflow":false,"board":[]}
+home 844x390 {"clipped":[],"overflow":false,"board":[]}
+home 430x932 {"clipped":[],"overflow":false,"board":[]}
+home 932x430 {"clipped":[],"overflow":false,"board":[]}
+board 320x568 {"clipped":[],"overflow":false,"board":[248.890625,311.109375]}
+board 568x320 {"clipped":[],"overflow":false,"board":[256,320]}
+board 390x844 {"clipped":[],"overflow":false,"board":[390,487.5]}
+board 844x390 {"clipped":[],"overflow":false,"board":[312,390]}
+board 430x932 {"clipped":[],"overflow":false,"board":[430,537.5]}
+board 932x430 {"clipped":[],"overflow":false,"board":[344,430]}
+PASS simulated safe area, portrait and landscape touch
+PASS pause/reload/rotation, sale +93, isolated frost loses wave 2
+PASS retry star/frost, 3 stars, first rewards, tower unlock
+PASS mission once, training, purchases/ads all outcomes, equip, download and restore
+PASS five tower costs/upgrades/refunds, free and daily entry
+PASS storage recovery, native-time mobile Chromium, 198 touchscreen taps, no uncaught errors

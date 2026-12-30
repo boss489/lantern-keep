@@ -1,0 +1,49 @@
+import type { Game, TowerKind } from '../src/model'
+import { build, choose, createGame, startWave, step, STAGES, upgrade } from '../src/engine'
+
+// Fixed pad numbers, only using the same commands available to a new player.
+// All purchases happen between waves so the script also works by touch.
+const pads = [
+  [1, 2, 4, 0, 6], [1, 8, 2, 0, 3], [3, 2, 4, 6, 1], [5, 6, 4, 7, 8],
+  [0, 1, 5, 4, 3], [6, 7, 3, 0, 8], [2, 3, 6, 1, 4], [2, 3, 1, 0, 4],
+  [2, 1, 3, 4, 5], [3, 2, 4, 7, 5], [5, 8, 4, 2, 3], [4, 5, 3, 2, 6],
+]
+
+export type Strategy = 'star' | 'volt'
+export interface Order { pad: number; kind: TowerKind; level: number }
+export function orders(stage: number, strategy: Strategy): Order[] {
+  const [a, b, c, d, e] = strategy === 'volt' && stage === 12 ? [5, 4, 3, 7, 2]
+    : strategy === 'volt' && stage === 11 ? [7, 5, 3, 2, 4] : pads[stage - 1]
+  const other = strategy === 'star' ? 'frost' : 'bloom'
+  const sequence = [a, b, a, c, a, b, d, c, c, e, b, d, e, d, e]
+  const levels = new Map<number, number>()
+  return sequence.map(pad => {
+    const level = (levels.get(pad) ?? 0) + 1
+    levels.set(pad, level)
+    return { pad, kind: pad === b || pad === e ? other : strategy, level }
+  })
+}
+
+export const emptyTraining = { power: 0, life: 0, gold: 0 }
+export function run(
+  stage: number, strategy: Strategy, mode: Game['mode'] = 'campaign', seed = 0,
+  trace?: (g: Game) => void, shift = 0,
+) {
+  const g = createGame(stage, mode, emptyTraining, 'run-' + stage, '2026-12-30', seed)
+  const plan = orders(stage, strategy)
+  // Sensitivity test: change only pad positions, retaining purchase order.
+  for (const command of plan) command.pad = (command.pad + shift) % STAGES[stage - 1].pads.length
+  while (g.phase === 'ready') {
+    while (plan.length) {
+      const { pad, kind, level } = plan[0]
+      if (!(level === 1 ? build(g, pad, kind) : upgrade(g, pad))) break
+      plan.shift()
+    }
+    trace?.(g)
+    if (!startWave(g)) throw new Error('Wave did not start')
+    step(g, 120)
+    trace?.(g)
+    choose(g, 'power')
+  }
+  return g
+}

@@ -1,0 +1,35 @@
+export type TowerKind = 'star' | 'frost' | 'bloom' | 'volt' | 'bell'
+export type EnemyKind = 'puff' | 'dash' | 'shell' | 'moth' | 'bud' | 'sage' | 'wisp' | 'crown' | 'tide' | 'eclipse'
+export type Mode = 'campaign' | 'free' | 'daily'
+export type Skin = 'default' | 'rose' | 'moon' | 'jade'
+export interface Training { power:number; life:number; gold:number }
+export interface Point { x:number; y:number }
+export interface Stage {
+  id:number; name:string; chapter:number; paths:Point[][]; pads:Point[]
+  waves:EnemyKind[][]; tip:string
+}
+export interface TowerSpec {
+  name:string; role:string; description:string; cost:number; range:number; damage:number; interval:number
+}
+export interface EnemySpec {
+  name:string; description:string; hp:number; speed:number; boss?:boolean
+}
+export interface Perk { name:string; description:string }
+export interface Tower { pad:number; kind:TowerKind; level:number; spent:number; cd:number; shots:number }
+export interface Enemy extends Point {
+  id:number; kind:EnemyKind; path:number; distance:number; hp:number; maxHp:number; slow:number
+  elapsed:number; ability:number; barrier:number
+}
+export interface Effect extends Point {
+  kind:TowerKind|'hit'|'death'|'heal'|'leak'|'boss'|'spawn'
+  from?:Point; radius?:number; text?:string; age:number; duration:number
+}
+export interface Game {
+  id:string; stage:number; mode:Mode; day:string; training:Training; seed:number
+  phase:'ready'|'wave'|'choice'|'won'|'lost'
+  wave:number; time:number; gold:number; life:number; maxLife:number; stars:number
+  towers:Tower[]; enemies:Enemy[]; effects:Effect[]; perks:string[]; choices:string[]
+  seen:EnemyKind[]; built:TowerKind[]; upgrades:number; kills:number; bosses:number
+  spawned:number; nextSpawn:number; nextId:number; remainder:number
+  light?:{ used:boolean; left:number; buds?:Pick<Enemy,'path'|'distance'>[] }
+}

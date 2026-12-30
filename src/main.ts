@@ -1,0 +1,348 @@
+import './style.css'
+import { Board } from './board'
+import { world } from './landscape'
+import * as engine from './engine'
+import * as db from './profile'
+import * as ui from './ui'
+import * as panels from './panels'
+import type { Game, Mode, Skin, TowerKind, Training } from './model'
+
+const node=(id:string)=>document.getElementById(id)!
+const app=node('app'), overlay=node('overlay'), toast=node('toast')
+const store=new db.ProfileStore()
+let p=store.load(), game:Game|null=null, board:Board|null=null
+let stage=db.unlocked(p), pad=-1, kind:TowerKind|null=null, speed=1, selling=false
+let modal='', sku='', fileText='', lastCommand='', toastTimer=0, stale=false
+let audio:AudioContext|undefined
+let frameTime=0,anim=0,checkpoint=0
+const prefs=()=>document.body.classList.toggle('still',!p.settings.motion)
+
+// Short interaction effects are synthesized locally on demand, following a user gesture.
+function cue(freq:number,end:number,duration=.09,haptic=0) {
+  if(haptic&&p.settings.vibration)navigator.vibrate?.(haptic)
+  if(!audio||!p.settings.sound||audio.state!=='running')return
+  const source=audio.createOscillator(),gain=audio.createGain(),now=audio.currentTime
+  source.frequency.setValueAtTime(freq,now)
+  source.frequency.exponentialRampToValueAtTime(end,now+duration)
+  gain.gain.setValueAtTime(.045,now)
+  gain.gain.exponentialRampToValueAtTime(.0001,now+duration)
+  source.connect(gain).connect(audio.destination)
+  source.start(now);source.stop(now+duration)
+}
+function notify(msg:string) {
+  clearTimeout(toastTimer);toast.textContent=msg;toast.classList.add('shown')
+  toastTimer=window.setTimeout(()=>toast.classList.remove('shown'),2350)
+}
+function dialog(id:string,html:string,keepScroll=false) {
+  const y=keepScroll?overlay.firstElementChild?.scrollTop||0:0
+  modal=id
+  app.inert=true
+  overlay.innerHTML=`<section class="sheet" role="dialog" aria-modal="true" tabindex="-1">${html}</section>`
+  ui.illustrate(overlay)
+  const sheet=overlay.firstElementChild as HTMLElement
+  sheet.focus({preventScroll:true});sheet.scrollTop=y
+}
+function dismiss() {
+  modal='';overlay.replaceChildren();app.inert=false;frameTime=0
+}
+function conflict(){
+  stale=true
+  dialog('stale','<h2>다른 탭에서 저장했어요</h2><p>기록이 덮어써지지 않도록 멈췄어요. 최신 기록을 불러오세요.</p>'+ui.btn('reload','다시 불러오기','primary wide'))
+}
+function save() {
+  if(stale)return false
+  if(store.save(p))return true
+  if(store.status==='stale')conflict()
+  else notify('기기에 저장할 수 없어요. 설정에서 파일로 백업하세요.')
+  return false
+}
+function map(n=stage) {
+  if(stale)return
+  stage=Math.max(1,Math.min(n,12))
+  game=null;board=null;dismiss()
+  app.innerHTML=ui.home(p,stage)
+  world(node('world') as HTMLCanvasElement,Math.ceil(stage/4),p.skin)
+}
+window.addEventListener('resize',()=>{
+  if(!game&&node('world'))world(node('world') as HTMLCanvasElement,Math.ceil(stage/4),p.skin)
+})
+function resetPick() {pad=-1;kind=null;selling=false}
+function trainingHint(g:Game) {
+  return !p.tutorial&&g.mode==='campaign'&&g.stage===1&&g.wave===0&&!g.towers.length
+}
+function paint(g:Game){
+  board?.paint(g,p.skin,p.settings.motion?anim:0,pad,kind,trainingHint(g))
+}
+function refresh(g:Game) {
+  const selected=g.towers.find(t=>t.pad===pad)
+  const stage=engine.STAGES[g.stage-1], current=Math.min(stage.waves.length,g.phase==='ready'?g.wave+1:g.wave)
+  const boss=g.enemies.find(e=>engine.ENEMIES[e.kind].boss)
+  const key=[g.phase,g.wave,g.gold,g.life,pad,kind,selling,selected?.level,boss?.id,
+    !!g.enemies.length,g.light?.used,!!g.light?.left].join('/')
+  if (key!==lastCommand){
+    lastCommand=key
+    node('life').textContent=g.life+'/'+g.maxLife
+    node('gold').textContent=String(g.gold)
+    node('wave').textContent='웨이브 '+current+'/'+stage.waves.length
+    const controls=ui.command(g,pad,kind,trainingHint(g),selling)
+    node('details').innerHTML=controls.detail
+    const focus=selected?.kind||kind
+    node('tactic').textContent=focus?engine.TOWERS[focus].description:boss?engine.ENEMIES[boss.kind].description:stage.tip
+    if(node('command').dataset.last!==controls.buttons){
+      node('command').innerHTML=controls.buttons
+      node('command').dataset.last=controls.buttons
+      ui.illustrate(node('command'))
+    }
+    for(const k of ui.towerKeys) {
+      const button=app.querySelector<HTMLElement>('[data-do="tower:'+k+'"]')!
+      button.classList.toggle('chosen',(selected?.kind||kind)===k)
+      button.classList.toggle('expensive',engine.TOWERS[k].cost>g.gold)
+    }
+    stage.pads.forEach((_,i)=>{
+      const t=g.towers.find(t=>t.pad===i)
+      app.querySelector('[data-do="pad:'+i+'"]')!.setAttribute('aria-label',(i+1)+'번 자리 '+(t?engine.TOWERS[t.kind].name+' '+t.level+'단계':'비어 있음'))
+    })
+  }
+  if(boss&&node('boss'))node('boss').textContent=engine.ENEMIES[boss.kind].name+'  '+boss.hp+' / '+boss.maxHp+(boss.barrier?' · 방패 '+boss.barrier:'')
+  node('bar').style.width=(g.phase==='ready'?0:100*g.spawned/stage.waves[current-1].length)+'%'
+}
+function finish(g:Game) {
+  const prize=db.finish(p,g)
+  if(!prize){conflict();return}
+  save()
+  if(stale)return
+  cue(g.stars?390:270,g.stars?1150:82,.48,45)
+  dialog('result',ui.result(g,prize))
+}
+function launch(g:Game,resume=false){
+  if(stale)return
+  dismiss();game=p.game=g
+  if(g.mode==='campaign')stage=g.stage
+  speed=1;resetPick();lastCommand='';checkpoint=g.time
+  app.innerHTML=ui.battle(g,p)
+  ui.illustrate(app)
+  board=new Board(node('board') as HTMLCanvasElement,g.stage)
+  refresh(g);paint(g)
+  if(g.phase==='won'||g.phase==='lost'){finish(g);return}
+  if(!resume)save()
+  if(stale)return
+  if(g.phase==='choice')dialog('perks',ui.perks(g))
+  else if(resume)dialog('pause',panels.pauseView(g))
+  else if(trainingHint(g))dialog('intro',panels.intro(p.skin))
+  else notify(engine.STAGES[g.stage-1].tip)
+}
+function start(n:number,mode:Mode='campaign') {
+  if(mode==='campaign'&&n>db.unlocked(p))return
+  const day=db.today()
+  // IDs are local settlement keys. Mobile LAN previews may lack randomUUID.
+  const id=crypto.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)
+  const fresh=engine.createGame(n,mode,p.training,id,day,ui.seedFor(mode,day,n))
+  if(p.stars[3])fresh.light={used:false,left:0}
+  launch(fresh)
+}
+function react(g:Game) {
+  if(g.phase==='wave'||g.phase==='ready')return
+  resetPick();paint(g)
+  if(g.phase==='choice'){
+    cue(510,970,.27,12)
+    save()
+    if(!stale)dialog('perks',ui.perks(g))
+  }else finish(g)
+}
+function frame(now:number) {
+  requestAnimationFrame(frame)
+  const dt=frameTime?Math.max(0,Math.min(.12,(now-frameTime)/1000)):0
+  frameTime=now
+  if(!game||modal||document.hidden)return
+  anim+=dt
+  const g=game
+  if(g.phase==='wave'){
+    const hp=g.life,kills=g.kills
+    engine.step(g,dt*speed)
+    if(hp>g.life)cue(190,75,.22,28)
+    else if(g.kills>kills)cue(660,315,.075)
+    refresh(g)
+    if(g.phase!=='wave'){react(g);return}
+    if(g.time-checkpoint>=1){checkpoint=g.time;save()}
+  }
+  paint(g)
+}
+function pause() {
+  if(!game||stale||game!==p.game)return
+  save()
+  if(!stale)dialog('pause',panels.pauseView(game))
+}
+function persistHidden(){
+  if(!game||game!==p.game||stale)return
+  if(!modal)pause()
+  else save()
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)persistHidden()})
+window.addEventListener('pagehide',persistHidden)
+window.addEventListener('storage',e=>{if(e.key===db.SAVE_KEY&&!stale)conflict()})
+
+function download(){
+  const url=URL.createObjectURL(new Blob([store.export(p)],{type:'application/json'}))
+  const a=document.createElement('a')
+  a.download='lantern-keep-'+db.today()+'.json';a.href=url;a.click()
+  setTimeout(()=>URL.revokeObjectURL(url),2000)
+}
+overlay.addEventListener('change',async ev=>{
+  const el=ev.target as HTMLInputElement,file=el.files?.[0]
+  if(!file||el.id!=='file'||stale)return
+  el.value=''
+  if(file.size>2_000_000){notify('백업 파일이 너무 커요.');return}
+  try { fileText=await file.text() }catch{notify('파일을 읽을 수 없어요.');return}
+  if(!stale)dialog('import',panels.confirmBox('기록을 복원할까요?','현재 전투와 보유 재화, 업적을 포함한 모든 기록이 백업 파일의 내용으로 바뀌어요.','import-ok','settings'))
+})
+function openShop(keep=false) { map();dialog('shop',panels.shop(p),keep) }
+function awards(){dialog('missions',panels.awards(p),modal==='missions')}
+function acted(ok:boolean,message:string) {
+  if(!ok){notify('지금은 진행할 수 없어요.');return}
+  save()
+  if(stale)return
+  notify(message);cue(420,860,.16,12)
+}
+function handle(action:string,arg:string) {
+  if(action==='reload'){location.reload();return}
+  if(stale)return
+  const g=game, n=Number(arg)
+  switch(action){
+    case 'close': dismiss();return
+    case 'chapter': {
+      const ch=Math.ceil(stage/4)+n,first=ch*4-3
+      map(Math.max(first,Math.min(db.unlocked(p),ch*4)));return
+    }
+    case 'stage':
+      if(n>db.unlocked(p))notify(ui.stageNo(n-1)+'에서 먼저 승리하세요.')
+      else map(n)
+      return
+    case 'play': start(stage);return
+    case 'daily': start(ui.dailyMap(db.today()),'daily');return
+    case 'free': start(n,'free');return
+    case 'challenge':dialog('challenge',panels.challenges(p));return
+    case 'train':dialog('train',panels.training(p));return
+    case 'level':
+      acted(db.train(p,arg as keyof Training),'왕국이 한 단계 성장했어요.')
+      if(!stale){map();dialog('train',panels.training(p))}return
+    case 'missions':awards();return
+    case 'claim':
+      acted(db.claim(p,arg),'업적 보상을 받았어요.')
+      if(!stale){
+        const y=overlay.firstElementChild?.scrollTop
+        map();awards();overlay.firstElementChild!.scrollTop=y||0
+      }
+      return
+    case 'book':case 'enemies':dialog('book',panels.book(p,action==='enemies'));return
+    case 'shop':dialog('shop',panels.shop(p));return
+    case 'equip':acted(db.equip(p,arg as Skin),'외형을 바꿨어요.');if(!stale)openShop();return
+    case 'billing':case 'ads':case 'exchange':
+      sku=arg;dialog('payment',panels.payment(sku,action==='exchange'));return
+    case 'buy':acted(db.buy(p,arg),'외형을 얻었어요. 공방에서 적용하세요.');if(!stale)openShop();return
+    case 'outcome':{
+      const outcome=arg as db.Outcome
+      const ok=sku?db.mockPurchase(p,sku,outcome):db.mockAd(p,outcome)
+      if(ok)acted(ok,sku?'모의 구매 완료 · 외형을 얻었어요.':'코인 15개를 받았어요.')
+      else notify(outcome==='cancel'?'취소했어요. 지급된 보상은 없어요.':'처리하지 못했어요. 재화는 그대로예요.')
+      if(!stale)openShop()
+      return
+    }
+    case 'restore':{
+      const added=db.restore(p)
+      acted(true,added?'외형 '+added+'개를 복원했어요.':'현재 저장된 구매 내역과 일치해요.')
+      if(!stale)openShop()
+      return
+    }
+    case 'settings':dialog('settings',panels.options(p,!!g));return
+    case 'toggle':{
+      const key=arg as keyof typeof p.settings
+      p.settings[key]=!p.settings[key];prefs();save()
+      if(!stale)dialog('settings',panels.options(p,!!g),true)
+      return
+    }
+    case 'guide':dialog('guide',panels.intro(p.skin));return
+    case 'guide-ok':if(modal==='guide')dialog('settings',panels.options(p,!!g));else dismiss();return
+    case 'export':download();return
+    case 'import':node('file').click();return
+    case 'import-ok':{
+      const loaded=store.import(p,fileText);fileText=''
+      if(loaded){p=loaded;init();notify('백업을 복원했어요.')}
+      else if(store.status==='stale')conflict()
+      else {dialog('settings',panels.options(p,!!g));notify('복원할 수 없어요. 백업 파일과 저장 공간을 확인하세요.')}
+      return
+    }
+  }
+  if(!g)return
+  const built=g.towers.find(t=>t.pad===pad)
+  switch(action){
+    case 'pause':pause();return
+    case 'intel':dialog('intel',panels.intel(g,p,built?.kind||kind));return
+    case 'next':start(g.stage+1);return
+    case 'restart':case 'leave':
+      dialog('confirm',panels.confirmBox(action==='restart'?'다시 도전할까요?':'지도로 나갈까요?','진행 중인 전투가 끝나고 이번 전투의 불씨와 축복은 사라져요.',action==='restart'?'retry':'home','pause'))
+      return
+    case 'retry':start(g.mode==='daily'?ui.dailyMap(db.today()):g.stage,g.mode);return
+    case 'home':
+      if(p.game){p.game=null;save()}
+      map(g.mode==='campaign'&&g.phase==='won'?Math.min(g.stage+1,12):stage);return
+    case 'speed':speed=speed%3+1;app.querySelector('.speed')!.textContent=speed+'×';return
+    case 'light':
+      if(engine.ignite(g)){cue(950,290,.46,18);save()}
+      break
+    case 'pad':
+      selling=false
+      if(pad===n)resetPick()
+      else {pad=n;if(g.towers.some(t=>t.pad===n))kind=null}
+      break
+    case 'tower':
+      if(arg==='bell'&&!p.stars[0]){notify('캠페인 1-1에서 승리하면 종루가 열려요.');return}
+      if(built)resetPick()
+      kind=kind===arg?null:arg as TowerKind;break
+    case 'deselect':resetPick();break
+    case 'ask-sell':selling=true;break
+    case 'cancel-sell':selling=false;break
+    case 'sell':if(selling&&built&&engine.sell(g,pad)){
+      notify('판매 완료 · 불씨 +'+engine.refund(built));resetPick();save()
+    }break
+    case 'build':if(kind&&(kind!=='bell'||p.stars[0])&&engine.build(g,pad,kind)){
+      if(g.mode==='campaign'&&g.stage===1)p.tutorial=true
+      cue(310,760,.18,12);resetPick();save()
+    }break
+    case 'upgrade':if(engine.upgrade(g,pad)){
+      cue(460,1150,.19,12);notify('강화 완료 · '+built!.level+'단계');resetPick();save()
+    }break
+    case 'wave':
+      if(engine.startWave(g)){toast.classList.remove('shown');cue(350,170,.26,16);resetPick();save()}
+      break
+    case 'perk':if(engine.choose(g,arg)){
+      resetPick();dismiss();save();cue(680,1150,.19)
+    }break
+  }
+  refresh(g);paint(g)
+}
+document.addEventListener('click',ev=>{
+  const hit=(ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-do]')
+  if(!hit||hit.disabled||hit.closest('[inert]'))return
+  toast.classList.remove('shown')
+  if(p.settings.sound&&window.AudioContext){
+    try { audio??=new AudioContext(); if(audio.state==='suspended')void audio.resume() }catch{/* optional effect */}
+  }
+  cue(580,330,.05)
+  const [action,arg='']=hit.dataset.do!.split(':')
+  handle(action,arg)
+})
+document.addEventListener('keydown',ev=>{
+  if(ev.key!=='Escape')return
+  if(!modal)pause()
+  else if(!['perks','result','stale'].includes(modal))dismiss()
+})
+function init(){
+  prefs()
+  if(p.game)launch(p.game,true)
+  else map(db.unlocked(p))
+  if(store.status==='recovered')notify('백업에서 저장 기록을 복구했어요.')
+  if(store.status==='corrupt')notify('저장 기록을 읽을 수 없어요. 설정에서 백업 파일을 복원하세요.')
+  if(store.status==='unavailable')notify('자동 저장이 막혀 있어요. 설정에서 파일로 백업하세요.')
+}
+init()
+requestAnimationFrame(frame)

@@ -1,0 +1,130 @@
+import type { Profile } from './profile'
+import { missions, trainCost, PRODUCTS, today } from './profile'
+import { icon } from './icons'
+import { btn, close, money, art, towerKeys, stageNo, dailyMap } from './ui'
+import { TOWERS, ENEMIES, STAGES, PERKS } from './engine'
+import type { Game, EnemyKind, TowerKind, Training } from './model'
+
+export const panel=(title:string,body:string,back='close')=>
+  `<div class="row heading"><h2>${title}</h2>${close(back)}</div>${body}`
+function towerInfo(k:TowerKind,p:Profile) {
+  const t=TOWERS[k]
+  return `<article>${art(k,61,p.skin)}<div><strong>${t.name} · ${t.role}</strong>
+    ${k==='bell'&&!p.stars[0]?'<small>1-1에서 승리하면 열려요.</small>':''}
+    <p>${t.description}</p><small>공격 ${t.damage} · ${t.interval}초 · 사거리 ${t.range}</small></div></article>`
+}
+function monster(k:EnemyKind) {
+  const e=ENEMIES[k]
+  return `<article>${art(k,57)}<div><strong>${e.boss?'보스 · ':''}${e.name}</strong>
+    <p>${e.description}</p></div></article>`
+}
+
+export function intro(skin:Profile['skin']) {
+  return `<div class="center"><div class="row center">${art('puff',60)+art('keep',98,skin)+art('dash',60)}</div>
+    <h2>왕국의 마지막 등불</h2>
+    <p>해가 지자 그림자들이 성으로 몰려와요.<br>길목에 마법탑을 세워 등불을 지켜 주세요.</p></div>
+    <article>${art('star',52,skin)}<div><strong>① 자리 선택 → 탑 선택 → 건설</strong>
+    <p>+ 자리에 별빛탑을 세워 보세요. 점선 안에 들어오는 적을 알아서 공격해요.</p></div></article>
+    <article>${icon('flame',35)}<div><strong>② 웨이브 시작</strong><p>적을 막아 모은 불씨로 탑을 더 짓거나 기존 탑을 눌러 강화하세요.</p></div></article>
+    <article>${icon('star',35)}<div><strong>③ 축복 선택</strong><p>웨이브 사이에 무료로 하나씩 골라요. 생명을 모두 지키면 별 3개를 받아요.</p></div></article>
+    ${btn('guide-ok','등불 지키기 '+icon('play',16),'primary wide')}`
+}
+export function intel(g:Game,p:Profile,focus:TowerKind|null) {
+  const s=STAGES[g.stage-1],i=Math.min(s.waves.length-1,g.phase==='ready'?g.wave:Math.max(0,g.wave-1))
+  const wave=s.waves[i]
+  return panel('전투 정보',`<p class="tip">${s.tip}</p>
+    ${focus?towerInfo(focus,p):''}
+    <h3>웨이브 ${i+1} · ${wave.length}마리</h3>
+    <div class="lineup">${[...new Set(wave)].map(k=>`<span>${art(k,38)}×${wave.filter(x=>x===k).length}</span>`).join('')}</div>
+    ${[...new Set(wave)].map(monster).join('')}
+    <h3>왕국 기술 · 시간등</h3>
+    <p>${g.light?'전투 중에 탑 선택을 해제한 뒤 시간등을 누르세요. 웨이브마다 한 번, 그림자의 이동과 기술, 등장을 2초간 멈춰요. 탑은 계속 공격해요.':'캠페인 1-4에서 사슴왕을 물리치면 사용할 수 있어요.'}</p>
+    <h3>받은 축복</h3><p>${g.perks.map(k=>PERKS[k].name).join(' · ')||'첫 웨이브를 막으면 축복을 고를 수 있어요.'}</p>
+    <h3>마법탑 기본 능력</h3>${towerKeys.filter(k=>k!==focus).map(k=>towerInfo(k,p)).join('')}
+    <h3>별을 받는 조건</h3><p>생명이 가득 차면 3개, 절반 이상이면 2개, 남은 생명이 절반보다 적으면 1개를 받아요. 보스가 성에 닿으면 바로 패배해요.</p>`)
+}
+export function book(p:Profile,enemy:boolean) {
+  return panel('왕국 도감',`<div class="row tabs">
+    ${btn('book','마법탑 '+p.built.length+'/5',enemy?'secondary':'primary')}
+    ${btn('enemies','그림자 '+p.seen.length+'/10',enemy?'primary':'secondary')}</div>
+    <p>${enemy?'만난 그림자의 특징과 약점을 기록해요.':'직접 세워 본 탑의 수를 기록해요. 수치는 기본 1단계 기준이에요.'}</p>
+    ${enemy?(Object.keys(ENEMIES) as EnemyKind[]).map(k=>p.seen.includes(k)?monster(k):
+      `<article>${icon('lock',26)}<p>${stageNo(STAGES.find(s=>s.waves.flat().includes(k))!.id)}에서 처음 등장해요.</p></article>`).join(''):
+      towerKeys.map(k=>towerInfo(k,p)).join('')}`)
+}
+export function training(p:Profile) {
+  const texts={power:['별빛 연마','모든 탑 공격력',5,'%'],life:['성벽 복원','성의 생명',1,''],gold:['불씨 비축','시작 불씨',10,'']} as const
+  return panel('왕국 성장',`<div class="row center">${art('keep',92,p.skin)}<div>${money('coin',p.coins)}<p>다음 전투부터 계속 적용돼요.</p></div></div>
+    ${(Object.keys(texts) as (keyof Training)[]).map(k=>{
+      const lv=p.training[k], [name,desc,val,suffix]=texts[k], price=trainCost(lv)
+      return `<article><div><strong>${name} · ${lv}/5</strong>
+        <p>${desc} +${lv*val}${suffix}${lv===5?'':' → +'+(lv+1)*val+suffix}</p>
+        <div class="progress"><i style="width:${lv*20}%"></i></div></div>
+        ${btn('level:'+k,lv===5?'최고 단계':money('coin',price)+' 강화','primary',lv===5||p.coins<price)}</article>`
+    }).join('')}
+    <p>다시 도전해도 승리할 때마다 코인 20개를 받아요.</p>
+    <h3>왕국 기술 · 시간등</h3><p>${p.stars[3]?'웨이브마다 한 번, 적의 시간만 2초 동안 멈출 수 있어요.':'캠페인 1-4 승리 후 사용할 수 있어요.'}</p>
+    ${btn('missions',icon('trophy')+' 업적 보상 확인','secondary wide')}`)
+}
+export function awards(p:Profile) {
+  return panel('업적과 임무',`<div class="row center">${money('coin',p.coins)}${money('gem',p.gems)}</div>
+    <p>승리 ${p.stats.wins}회 · 처치 ${p.stats.kills}마리 · 보스 ${p.stats.bosses}마리</p>
+    ${missions(p).map(m=>`<article><div><strong>${m.name}</strong>
+      <div class="progress"><i style="width:${100*m.progress/m.goal}%"></i></div>
+      <small>${m.progress}/${m.goal}　${money('coin',m.coins)} ${money('gem',m.gems)}</small></div>
+      ${btn('claim:'+m.id,m.claimed?'완료':m.progress>=m.goal?'받기':'진행 중','primary',m.claimed||m.progress<m.goal)}</article>`).join('')}`)
+}
+export function shop(p:Profile){
+  return panel('등불 공방',`<div class="row center">${money('coin',p.coins)}${money('gem',p.gems)}</div>
+    <p>전투 능력은 그대로예요. 승리와 업적으로 모은 보석을 쓰거나 모의 결제를 체험해 보세요. 실제 결제는 없습니다.</p>
+    ${[{skin:'default' as const,name:'호박빛 성채',sku:'',gems:0},...PRODUCTS].map(it=>{
+      const has=p.skins.includes(it.skin),equipped=p.skin===it.skin
+      return `<article>${art('keep',72,it.skin)}<div><strong>${it.name}</strong>
+        <div class="row">${has?btn('equip:'+it.skin,equipped?'사용 중':'적용','secondary',equipped):
+          btn('exchange:'+it.sku,money('gem',it.gems),'primary',p.gems<it.gems)+btn('billing:'+it.sku,'모의 결제','secondary')}</div></div></article>`
+    }).join('')}
+    ${btn('restore','모의 구매 내역 복원','secondary wide')}
+    <h3>선택 보상 · 하루 한 번</h3>
+    ${btn('ads',p.adDay>=today()?'오늘 보상 수령 완료':'모의 광고 체험 '+money('coin','+15'),'secondary wide',p.adDay>=today())}`)
+}
+export function payment(sku:string,gem:boolean){
+  const it=PRODUCTS.find(i=>i.sku===sku)
+  return panel(it?.name||'모의 광고',`<div class="center">
+    ${it?art('keep',105,it.skin):icon('coin',56)}
+    <p>${it?it.description:'완료하면 코인 15개를 받아요.'}</p>
+    ${gem?`<p>보석 ${it!.gems}개로 교환할까요?</p>${btn('buy:'+sku,'교환하기','primary wide')}`:
+      `<small>${sku||'하루 한 번'}</small><p>실제 결제나 광고 없이 결과를 선택해 볼 수 있어요.</p>
+      ${btn('outcome:success',it?'성공 · 외형 받기':'완료 · 보상 받기','primary wide')}
+      <div class="row">${btn('outcome:failure','실패','secondary')+btn('outcome:cancel','취소','secondary')}</div>`}
+    </div>`,'shop')
+}
+export function challenges(p:Profile){
+  const day=today(),id=dailyMap(day)
+  return panel('특별 도전',`<h3>일일 도전 · ${day}</h3>
+    <article>${art('wisp',62)}<div><strong>${stageNo(id)} ${STAGES[id-1].name}</strong><p>적이 15% 더 빨라요. 한국 시각 자정에 지도가 바뀌어요.</p></div></article>
+    ${btn('daily',p.dailyDay>=day?'다시 도전 · 코인 20':'오늘의 도전 '+money('coin',60)+money('gem',5),'primary wide')}
+    <h3>자유 도전</h3><p>어느 지도든 고를 수 있어요. 시작 불씨는 75개 더 받지만 적이 25% 짧은 간격으로 나와요.</p>
+    <div class="levels">${STAGES.map(s=>btn('free:'+s.id,stageNo(s.id)+'<small>'+s.name+'</small>','secondary')).join('')}</div>
+    <p>도전에서 이기면 코인을 받아요. 캠페인 진행도와 최고 별 기록은 그대로예요.</p>`)
+}
+export function options(p:Profile,inGame:boolean) {
+  const fields={sound:'효과음',motion:'장식 애니메이션',vibration:'진동'}
+  return panel('설정',`${(Object.keys(fields) as (keyof typeof fields)[]).map(k=>
+    `<article><div><strong>${fields[k]}</strong></div>${btn('toggle:'+k,p.settings[k]?'켜짐':'꺼짐',p.settings[k]?'primary':'secondary')}</article>`).join('')}
+    <p>진동은 지원하는 기기에서만 작동해요.</p>
+    ${btn('guide','놀이 방법','secondary wide')}
+    <h3>기기 저장 · 버전 ${p.version}</h3>
+    <p>이 브라우저에 자동으로 저장해요. 데이터를 지우기 전에 백업 파일을 받아 두세요.</p>
+    <div class="row">${btn('export','백업 저장','secondary')+btn('import','파일 복원','secondary')}</div>
+    <input id="file" type="file" accept=".json,application/json" hidden>`,inGame?'pause':'close')
+}
+export function pauseView(g:Game){
+  return `<div class="center"><small>${stageNo(g.stage)} ${STAGES[g.stage-1].name}</small>
+    <h2>일시정지</h2><p>웨이브 ${Math.max(1,g.wave)} · 처치 ${g.kills} · 생명 ${g.life}/${g.maxLife}</p>
+    ${btn('close',icon('play',16)+' 계속하기','primary wide')}
+    <div class="row">${btn('intel',icon('book')+' 전투 정보','secondary')+btn('settings',icon('gear')+' 설정','secondary')}</div>
+    <div class="row">${btn('restart',icon('retry')+' 재도전','secondary')+btn('leave',icon('map')+' 지도','secondary')}</div></div>`
+}
+export function confirmBox(title:string,desc:string,action:string,back:string) {
+  return `<h2>${title}</h2><p>${desc}</p><div class="row">${btn(back,'취소','secondary')+btn(action,'확인','danger')}</div>`
+}
