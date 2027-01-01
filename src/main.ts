@@ -132,7 +132,7 @@ function refresh(g:Game) {
     if(node('turn').textContent!==label)node('turn').textContent=label
   }
   const fog=engine.fogClock(g)
-  const key=[fog?.active,g.beacon?.lower,g.phase,g.wave,g.gold,g.life,pad,kind,selling,selected?.level,selected?.focus,boss?.id,
+  const key=[fog?.active,g.beacon?.lower,g.phase,g.wave,g.gold,g.life,pad,kind,selling,selected?.level,selected?.focus,selected&&g.phase==='wave'?engine.nextTarget(g,selected)?.id:undefined,boss?.id,
     !!g.enemies.length,g.light?.used,!!g.light?.left].join('/')
   if (key!==lastCommand){
     lastCommand=key

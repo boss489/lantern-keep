@@ -4,10 +4,11 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { orders } from './strategies'
 import { SAVE_KEY, type Profile } from '../src/profile'
+import { placementReach } from '../src/coverage'
 import { TOWERS } from '../src/engine'
 import { standardTowers } from '../src/model'
 
-const browser=await chromium.launch({headless:true})
+const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})})
 const context=await browser.newContext({isMobile:true,hasTouch:true,deviceScaleFactor:1,viewport:{width:390,height:844},locale:'ko-KR',timezoneId:'Asia/Seoul'})
 const page=await context.newPage()
 const base=process.env.BASE_URL||'http://127.0.0.1:5223/'
@@ -46,7 +47,14 @@ const layouts=async(battle:boolean)=>{
     assert.ok(!report.overflow)
     if(battle){
       assert.ok(report.board[0]>220&&Math.abs(report.board[0]/report.board[1]-.8)<.01)
-      await tap('pad:1');await tap('tower:star');assert.ok(await el('build').isEnabled());await tap('deselect')
+      await tap('pad:1');await tap('tower:star');assert.ok(await el('build').isEnabled())
+      const layout=await page.locator('.range-info').evaluate(el=>{
+        const r=el.getBoundingClientRect()
+        return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight
+      })
+      assert.ok(layout)
+      assert.match(await page.locator('.range-info').innerText(),/직접 사거리 \d+% · 신규 \+\d+%p/)
+      await shot('coverage-'+w);await tap('deselect')
     }else{
       await tap('chapter:1');await tap('chapter:-1')
     }
@@ -101,7 +109,16 @@ try{
   console.log('PASS simulated safe area, portrait and landscape touch')
   await tap('tower:bell');assert.equal((await current()).built.length,0)
   await tap('pad:1');await tap('tower:star');await shot('range')
-  await tap('build');await tap('pad:1');await tap('upgrade')
+  const direct=placementReach(await current(),{pad:1,kind:'star',level:1,cd:0,shots:0,spent:70})![0]
+  const first=Math.round(100*direct.direct/direct.length)
+  assert.equal(await page.locator('.range-info').innerText(),'직접 사거리 '+first+'% · 신규 +'+first+'%p')
+  await tap('build');await tap('pad:2');await tap('tower:star')
+  const overlap=placementReach(await current(),{pad:2,kind:'star',level:1,cd:0,shots:0,spent:70})![0]
+  assert.ok(overlap.additional<overlap.direct)
+  const pct=(n:number)=>Math.round(100*n/overlap.length)
+  assert.equal(await page.locator('.range-info').innerText(),'직접 사거리 '+pct(overlap.direct)+'% · 신규 +'+pct(overlap.additional)+'%p')
+  await shot('overlap');await tap('deselect')
+  await tap('pad:1');await tap('upgrade')
   const t=(await current()).towers[0]
   assert.equal(t.level,2);assert.equal(t.spent,133);assert.equal((await current()).gold,67)
   await tap('pad:1');await tap('ask-sell');await tap('cancel-sell')

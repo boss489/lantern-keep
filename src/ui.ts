@@ -1,6 +1,7 @@
+import { placementReach } from './coverage'
 import { scout, threats, towerCue } from './scouting'
 import { drawEnemy, drawKeep, drawTower } from './art'
-import { STAGES, TOWERS, ENEMIES, PERKS, atTowerLimit, bellCovers, sheltered, fogClock, beamWidth, linksTo, damage, interval, range, upgradeCost, refund, waveIndex } from './engine'
+import { STAGES, TOWERS, ENEMIES, PERKS, atTowerLimit, bellCovers, sheltered, fogClock, beamWidth, linksTo, damage, interval, nextTarget, range, upgradeCost, refund, waveIndex } from './engine'
 import { FOG_PENALTY, trialOf, medalRank, medalNames, TRIALS } from './trials'
 import { CREW, formation, WATCHES } from './expedition'
 import { beacon, icon, medal, stars, type Icon } from './icons'
@@ -183,6 +184,23 @@ function comparison(g:Game,t:Tower) {
   return `공격 ${damage(g,t)}<em>→${damage(g,next)}</em><span class="cadence"> · ${interval(g,t).toFixed(2)}초</span> · 사거리 ${range(g,t)}<em>→${range(g,next)}</em>`
 }
 
+function reachLine(g: Game, t: Tower, proposed: boolean) {
+  if(g.phase!=='ready'||(trialOf(g)?.towers.includes('prism')))return ''
+  const lanes=placementReach(g,t)
+  if(!lanes)return ''
+  const percent=(n:number,total:number)=>Math.round(100*n/total)
+  const totals=lanes.reduce((sum,lane)=>({length:sum.length+lane.length,additional:sum.additional+lane.additional}),{length:0,additional:0})
+  const parts=lanes.map((lane,i)=>'<span style="color:'+(['#85f6ee','#ffdf81','#ffc1f5'][i])+'">'+(lanes.length===1?'':(i+1)+'길 ')+percent(lane.direct,lane.length)+'%</span>').join(' · ')
+  const extra=proposed?' · <em>신규 +'+percent(totals.additional,totals.length)+'%p</em>':''
+  return '<small class="range-info" title="직접 사거리 비율 · 실제 공격 가능 여부와는 다름">직접 사거리 '+parts+extra+'</small>'
+}
+
+function targetLine(g: Game, t: Tower) {
+  if(g.phase!=='wave'||['prism','bell'].includes(t.kind))return ''
+  const target=nextTarget(g,t)
+  return '<small class="range-info">다음 표적 · '+(target?ENEMIES[target.kind].name:'사거리 내 없음')+'</small>'
+}
+
 export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,selling:boolean){
   const tower=g.towers.find(t=>t.pad===pad)
   const info=kind&&TOWERS[kind]
@@ -198,7 +216,7 @@ export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,sell
   let detail='',buttons=preview+start
   if(tower){
     const spec=TOWERS[tower.kind],cost=upgradeCost(tower)
-    detail=`<b style="color:${color[tower.kind]}">${spec.name} Lv.${tower.level}</b><span>${selling?stats(g,tower):comparison(g,tower)}</span>`
+    detail=`<b style="color:${color[tower.kind]}">${spec.name} Lv.${tower.level}</b><span>${selling?stats(g,tower):comparison(g,tower)}</span>`+(!selling?(reachLine(g,tower,false)||targetLine(g,tower)):'')
     buttons=close('deselect')+(selling?
       btn('sell','판매 확정 '+money('flame','+'+refund(tower)),'danger')+btn('cancel-sell','취소','secondary'):
       (trial?.hunt&&tower.kind==='star'?btn('focus',tower.focus==='sage'?'술사 우선':'앞선 적','secondary focus-button',false,'표적 전환 · '+(tower.focus==='sage'?'술사 우선':'앞선 적')):'')+
@@ -218,7 +236,7 @@ export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,sell
       const n=g.towers.filter(t=>linksTo(g,sample,t.pad)).length
       cue=n?'광선 '+n+'줄':'별빛탑 필요'
     }
-    detail=`<b style="color:${color[kind]}">${cue}</b><span>${pad===-1?'지도에서 + 자리를 누르세요':stats(g,sample)}</span>`
+    detail=`<b style="color:${color[kind]}">${cue}</b><span>${pad===-1?'지도에서 + 자리를 누르세요':stats(g,sample)}</span>`+(pad>=0&&!full?reachLine(g,sample,true):'')
     buttons=close('deselect')+btn('intel',icon('book')+' 탑 정보','secondary')+btn('build',full?'탑 수 제한':pad<0?'자리 선택':info.cost>g.gold?'불씨 부족':'건설 '+money('flame',info.cost),'primary',full||pad<0||g.gold<info.cost)
   } else if (pad!==-1){
     detail='<b>자리에 놓을 탑을 골라 주세요.</b>'

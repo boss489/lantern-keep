@@ -3,7 +3,7 @@ import { laneColors } from './scouting'
 import { lit } from './expedition'
 import { drawEnemy, drawKeep, drawTower } from './art'
 import { FOG_PENALTY, trialOf } from './trials'
-import { beamWidth, bellCovers, fogClock, sheltered, inBeam, linksTo, ENEMIES, range, waveIndex, ROAR_RADIUS, type roarForecast, STAGES, TOWERS } from './engine'
+import { beamWidth, bellCovers, fogClock, sheltered, inBeam, linksTo, nextTarget, ENEMIES, range, waveIndex, ROAR_RADIUS, type roarForecast, STAGES, TOWERS } from './engine'
 import { disk, glow, ground, type Ctx } from './landscape'
 import type { Effect, Game, Point, Skin, Stage, TowerKind } from './model'
 
@@ -233,6 +233,7 @@ export class Board {
     const ghost=pt&&!focused&&blueprint&&!(blueprint==='prism'&&prism)?
       {kind:blueprint,pad:selected,level:1,spent:TOWERS[blueprint].cost,cd:0,shots:0}:null
     const selection=focused||ghost
+    const next=focused&&g.phase==='wave'&&!['bell','prism'].includes(focused.kind)?nextTarget(g,focused):undefined
     const fog=fogClock(g)
     if(fog?.active){
       // Keep the mist behind range highlights, enemies and towers.
@@ -345,6 +346,10 @@ export class Board {
         label(c,x+12,y-10,'❄','#baf7ff')
       }
       drawEnemy(c,m.kind,x,y-3,size,(frozen?0:t)+m.id)
+      if(next?.id===m.id){
+        ring(c,x,y-3,size*.7,'#182039',4)
+        ring(c,x,y-3,size*.7,'#fff4b0',2)
+      }
       if(trial?.hunt&&m.kind==='sage'){
         ring(c,x,y-3,size*.63,'#e0ffa3',1.5)
         label(c,x,y-27,Math.ceil(m.ability*10)/10+'s','#ecffcd',10)

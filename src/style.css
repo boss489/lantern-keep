@@ -106,6 +106,8 @@ nav .ready::after{content:"";position:absolute;top:0;right:calc(50% - 19px);back
 .skill{color:#ffe8aa;background:linear-gradient(#635299,#3a346b);border-color:#a392dc}
 #details{display:flex;min-height:32px;align-items:center;justify-content:center;gap:7px;color:#d9eef1;font-size:13px}
 #details b{color:var(--gold)}
+#details:has(.range-info){flex-wrap:wrap;row-gap:1px}
+#details .range-info{flex-basis:100%;font-size:11px;line-height:1.25;text-align:center;color:#b9dddf}
 .towers{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:3px 0 10px}
 .towers button{position:relative;display:flex;flex-direction:column;gap:0;letter-spacing:-.04em;
   background:radial-gradient(ellipse at 50% 30%,#3b576d,#1a314b 70%);padding:5px 1px 4px;

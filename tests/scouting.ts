@@ -8,7 +8,7 @@ import { storm } from './voyages'
 
 const base=process.env.BASE_URL??'http://127.0.0.1:5223/'
 const dir=process.env.SCREENSHOT_DIR??'.local'
-const browser=await chromium.launch()
+const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})
 const page=await browser.newPage({isMobile:true,hasTouch:true,deviceScaleFactor:1,locale:'ko-KR',
   timezoneId:'Asia/Seoul',viewport:{width:320,height:568},reducedMotion:'reduce'})
 page.setDefaultTimeout(18000)
@@ -114,6 +114,7 @@ try{
     assert.match(await page.locator('#details').innerText(),/달나방 ×0.5/)
     await tap('tower:volt')
     assert.match(await page.locator('#details').innerText(),/달나방 ×1.5/)
+    assert.match(await page.locator('.range-info').innerText(),/1길 \d+% · 2길 \d+% · 3길 \d+% · 신규 \+\d+%p/)
     await check('selected');await shot('reach-'+width);await tap('deselect')
   }
   await tap('pad:5','tower:volt','build','pad:5')

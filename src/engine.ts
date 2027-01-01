@@ -372,10 +372,10 @@ function pulse(g: Game, prism: Tower) {
   for (const e of targets) hit(g, prism, e, power)
 }
 
-function fire(g: Game, t: Tower) {
-  t.cd = Math.max(0, t.cd - TICK)
-  if (t.cd > 0) return
-  if (t.kind === 'prism') return pulse(g, t)
+// The battle cursor previews the same candidate that fire() uses. It may
+// change until the next shot if enemies move or another tower hits them.
+export function nextTarget(g: Game, t: Tower) {
+  if (t.kind === 'prism') return
   const from = center(g, t)
   const reach = range(g, t)
   let target: Enemy | undefined
@@ -390,6 +390,15 @@ function fire(g: Game, t: Tower) {
       target = e
     }
   }
+  return target
+}
+
+function fire(g: Game, t: Tower) {
+  t.cd = Math.max(0, t.cd - TICK)
+  if (t.cd > 0) return
+  if (t.kind === 'prism') return pulse(g, t)
+  const from = center(g, t), reach = range(g,t)
+  let target = nextTarget(g,t)
   if (!target) return
   t.shots++
   t.cd = interval(g, t)
