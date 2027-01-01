@@ -1,5 +1,5 @@
 import { CREW, HARBOR, START, STORM_HEALTH, WATCHES, expeditionChoices, formation, lit, supplies, validBeacon, validExpedition } from './expedition'
-import { FOG_PENALTY, FOG_SECONDS, trialFor, trialOf, medalRank } from './trials'
+import { BLIND_RADIUS, FOG_PENALTY, FOG_SECONDS, trialFor, trialOf, medalRank } from './trials'
 import type { Effect, Enemy, EnemyKind, Game, Mode, Point, Tower, TowerKind, Training } from './model'
 import { ENEMIES, GUARD_DELAY, GUARD_RADIUS, PERKS, TOWERS } from './balance'
 import { STAGES } from './maps'
@@ -82,6 +82,7 @@ export function range(g: Game, t: Tower) {
   const reduced = t.kind === 'star' && fogClock(g)?.active && !sheltered(g, t.pad)
   return fullRange(g, t) - (reduced ? FOG_PENALTY : 0)
 }
+export const minimumRange = (g: Game, t: Tower) => t.kind === 'star' && trialOf(g)?.blind ? BLIND_RADIUS : 0
 export const damage = (g: Game, t: Tower) => Math.round(TOWERS[t.kind].damage * [0, 1, 1.85, 3.1][t.level]
   * (g.beacon && lit(g, t.pad) ? 1.5 : 1)
   * (trialOf(g)?.charged?.[waveIndex(g)].includes(t.pad) ? 2 : 1)
@@ -378,11 +379,14 @@ export function nextTarget(g: Game, t: Tower) {
   if (t.kind === 'prism') return
   const from = center(g, t)
   const reach = range(g, t)
+  const minimum = minimumRange(g,t)
   let target: Enemy | undefined
   const needsFrost = t.kind === 'star' && trialOf(g)?.needsFrost
   let best = Infinity
   for (const e of g.enemies) {
-    if (e.hp <= 0 || (needsFrost && !e.slow) || separation(e, from) > reach) continue
+    if (e.hp <= 0 || (needsFrost && !e.slow)) continue
+    const distance = separation(e,from)
+    if (distance > reach || distance < minimum) continue
     const left = routes[g.stage - 1][e.path].total - e.distance
     if (target && t.focus === 'sage' && target.kind === 'sage' && e.kind !== 'sage') continue
     if (left < best || (t.focus === 'sage' && e.kind === 'sage' && target?.kind !== 'sage')) {

@@ -14,11 +14,13 @@ interface Trial extends Stage {
   escort?: boolean
   fog?: boolean
   hunt?: boolean
+  blind?: boolean
   group: number
   gap: number
   health: number
 }
 
+export const BLIND_RADIUS = 74
 export const FOG_SECONDS = 4
 export const FOG_PENALTY = 45
 
@@ -72,6 +74,12 @@ export const TRIALS: Trial[] = [
     hunt: true, rule: '별빛탑 표적 전환', group: 2, gap: .7, health: 1.5,
     tip: '별빛탑을 누른 후 앞선 적/술사 우선 표적을 바꾸세요. 버섯술사가 동료를 치유하기 전에 잡고 꽃불로 새싹 무리를 정리하세요.',
     waves: ['sshh bbpp sshh bbpp', 'bbhh bbss hhpp bbss hhbb', 'sshh bbpp hhbb hhss bbdd hhbb'].map(parseWave),
+  },
+  {
+    ...STAGES[1], name: '메아리 초소', towers: ['star', 'bloom'], gold: 260, par: 421,
+    blind: true, rule: '별빛탑 근접 사각지대', group: 1, gap: .46, health: 2.25,
+    tip: '별빛탑의 붉은 원 안은 공격할 수 없어요. 노란 띠가 길을 가로지르게 배치하고 가까운 길은 꽃불탑으로 막으세요.',
+    waves: ['sspp ddpp ssdd ppdd', 'ssbb ddss bbpp ddss bbpp', 'ssdd bbss ddpp ssbb ddss bbpp'].map(parseWave),
   },
 ]
 export const trialFor = (stage: number) => TRIALS.find(t => t.id === stage)

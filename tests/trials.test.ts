@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { build, choose, createGame, damage, fogClock, interval, range, sell, sheltered, startWave, step, toggleFocus, upgrade, validGame } from '../src/engine'
+import { build, choose, createGame, damage, fogClock, interval, minimumRange, nextTarget, range, sell, sheltered, startWave, step, toggleFocus, upgrade, validGame } from '../src/engine'
 import { STAGES } from '../src/maps'
 import { canUseBell, finish, newProfile, ProfileStore } from '../src/profile'
 import { stageFor } from '../src/relay'
@@ -336,4 +336,53 @@ test('술사 우선은 시련 전용이고 실제 표적 및 저장 상태에 �
   const campaign=createGame(7,'campaign',emptyTraining,'legacy','2027-01-02',0)
   assert.ok(build(campaign,0,'star')&&!toggleFocus(campaign,0)&&validGame(campaign))
   assert.ok(!validGame({...campaign,towers:[{...campaign.towers[0],focus:'sage'}]}))
+})
+
+test('메아리 초소의 별빛은 붉은 원 안에서 발사하지 않고 다른 모드와 꽃불은 제한하지 않는다',()=>{
+  const g=fresh(2)
+  assert.ok(build(g,0,'star')&&build(g,1,'bloom'))
+  const star=g.towers[0],flower=g.towers[1]
+  assert.equal(minimumRange(g,star),74)
+  assert.equal(minimumRange(g,flower),0)
+  startWave(g);step(g,.02)
+  const enemy=g.enemies[0]
+  const center=STAGES[1].pads[0]
+  for(const [distance,hit] of [[73.99,false],[74,true],[103,true],[103.01,false]] as const){
+    enemy.x=center.x+distance;enemy.y=center.y
+    assert.equal(!!nextTarget(g,star),hit)
+  }
+  // Start again and keep the first real moving shell only. Its approach and
+  // departure pass through the same firing annulus, with a pause in between.
+  const run=fresh(2);assert.ok(build(run,0,'star'));startWave(run);step(run,.02)
+  let outside=0,inside=0,after=0,entered=false
+  for(let tick=0;tick<210;tick++){
+    run.nextSpawn=2
+    const before=run.towers[0].shots
+    step(run,.02)
+    const e=run.enemies[0]
+    if(!e)break
+    const d=Math.hypot(e.x-center.x,e.y-center.y)
+    const fired=run.towers[0].shots-before
+    if(d<74){ entered=true;inside+=fired;assert.equal(nextTarget(run,run.towers[0]),undefined) }
+    else if(entered)after+=fired
+    else outside+=fired
+  }
+  assert.ok(entered&&outside>0&&after>0)
+  assert.equal(inside,0)
+  for(const mode of ['campaign','daily','free'] as const){
+    const normal=createGame(2,mode,emptyTraining,'legacy','2027-01-02',0)
+    assert.ok(build(normal,0,'star'));assert.equal(minimumRange(normal,normal.towers[0]),0)
+  }
+})
+
+test('같은 불씨 예산으로 사각지대를 방치하면 패배한다',()=>{
+  const g=fresh(2)
+  assert.ok(build(g,0,'star')&&build(g,1,'star')&&build(g,2,'bloom'))
+  startWave(g);step(g,90)
+  assert.equal(g.phase,'choice')
+  assert.ok(choose(g,'haste')&&upgrade(g,0))
+  startWave(g);step(g,90)
+  assert.equal(g.phase,'lost')
+  assert.equal(g.wave,2)
+  assert.equal(g.spent,298)
 })

@@ -72,7 +72,16 @@ async function play(browser:Browser, index:number) {
           // One frost tower downstream lets both guards cast before it can fire.
           await tap('pad:6');await tap('tower:frost');await tap('build')
         }
-        if(t.hunt) {
+        if(t.blind) {
+          // All the same costs, but placing flower wrongly leaves a blind gap.
+          for(const [pad,kind] of [[0,'star'],[1,'star'],[2,'bloom']] as const){
+            await tap('pad:'+pad);await tap('tower:'+kind);await tap('build')
+          }
+          await fast();await tap('wave')
+          await button('perk:haste').waitFor()
+          await tap('perk:haste')
+          await tap('pad:0');await tap('upgrade')
+        } else if(t.hunt) {
           for(const order of plan.waves[0]){
             assert.ok(Array.isArray(order))
             await tap('pad:'+order[0]);await tap('tower:'+order[1]);await tap('build')
@@ -114,6 +123,13 @@ async function play(browser:Browser, index:number) {
           else{
             await tap('pad:'+order[0]);await tap('tower:'+order[1])
             if(t.fog&&order[1]==='bell')await capture('bell-preview')
+            if(t.blind&&order[1]==='star'){
+              const details=await page.locator('#details').innerText()
+              assert.match(details,/74칸 안 공격 불가/)
+              assert.match(details,/사거리 74~103/)
+              assert.match(details,/직접 사거리/)
+              await capture('blind-preview-'+order[0])
+            }
             await tap('build')
           }
         }
@@ -188,7 +204,7 @@ async function play(browser:Browser, index:number) {
             await page.waitForFunction(()=>/^안개 · [34]/.test(document.querySelector('#fog-clock')?.textContent??''))
           }else await page.waitForTimeout(1500)
           await capture('battle-'+t.id)
-          if(t.id===5||t.id===6||t.escort||t.fog||t.hunt){
+          if(t.id===5||t.id===6||t.escort||t.fog||t.hunt||t.blind){
             await tap('pause');await reload('restart')
             if(t.fog){
               const run=(await read()).game!,clock=fogClock(run)!
@@ -242,6 +258,7 @@ async function play(browser:Browser, index:number) {
       assert.deepEqual([p.stars,p.training,p.receipts,p.claimed,p.adDay,p.dailyDay,p.relay],
         [Array(12).fill(0),emptyTraining,[],[],'','',undefined])
       log(t.name+' '+JSON.stringify(r)+' coins='+p.coins+' gems='+p.gems+' kills='+p.stats.kills)
+      if(t.blind)assert.equal(r.bestSpent,index?421:396)
       if(t.hunt)assert.equal(r.bestSpent,396)
       if(t.fog)assert.equal(r.bestSpent,index?421:456)
       if(t.escort){

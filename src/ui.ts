@@ -1,8 +1,8 @@
 import { placementReach } from './coverage'
 import { scout, threats, towerCue } from './scouting'
 import { drawEnemy, drawKeep, drawTower } from './art'
-import { STAGES, TOWERS, ENEMIES, PERKS, atTowerLimit, bellCovers, sheltered, fogClock, beamWidth, linksTo, damage, interval, nextTarget, range, upgradeCost, refund, waveIndex } from './engine'
-import { FOG_PENALTY, trialOf, medalRank, medalNames, TRIALS } from './trials'
+import { STAGES, TOWERS, ENEMIES, PERKS, atTowerLimit, bellCovers, sheltered, fogClock, beamWidth, linksTo, damage, interval, nextTarget, minimumRange, range, upgradeCost, refund, waveIndex } from './engine'
+import { BLIND_RADIUS, FOG_PENALTY, trialOf, medalRank, medalNames, TRIALS } from './trials'
 import { CREW, formation, WATCHES } from './expedition'
 import { beacon, icon, medal, stars, type Icon } from './icons'
 import { markers } from './landscape'
@@ -161,6 +161,8 @@ export function trialMeter(g:Game,pad:number,kind:TowerKind|null,selling:boolean
 }
 
 export function stats(g:Game,tw:Tower){
+  const minimum=minimumRange(g,tw)
+  if(minimum)return `공격 ${damage(g,tw)} · 사거리 ${minimum}~${range(g,tw)}`
   if(tw.kind==='prism')return `공격 ${damage(g,tw)} · 폭 ${beamWidth(tw.level)} · 연결 거리 ${range(g,tw)}`
   return `공격 ${damage(g,tw)} · ${interval(g,tw).toFixed(2)}초 · 사거리 ${range(g,tw)}`
 }
@@ -180,6 +182,8 @@ function waveButton(report:ReturnType<typeof scout>) {
 function comparison(g:Game,t:Tower) {
   if(t.level===3||trialOf(g)?.noUpgrade)return stats(g,t)
   const next={...t,level:t.level+1}
+  const minimum=minimumRange(g,t)
+  if(minimum)return `공격 ${damage(g,t)}<em>→${damage(g,next)}</em> · 사거리 ${minimum}~${range(g,t)}<em>→${range(g,next)}</em>`
   if(t.kind==='prism')return `공격 ${damage(g,t)}<em>→${damage(g,next)}</em> · 폭 ${beamWidth(t.level)}<em>→${beamWidth(next.level)}</em><span class="cadence"> · 거리 ${range(g,t)}<em>→${range(g,next)}</em></span>`
   return `공격 ${damage(g,t)}<em>→${damage(g,next)}</em><span class="cadence"> · ${interval(g,t).toFixed(2)}초</span> · 사거리 ${range(g,t)}<em>→${range(g,next)}</em>`
 }
@@ -231,6 +235,7 @@ export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,sell
         cue=n?'별빛탑 '+n+'기 보호':'안개 차단'
       }else cue=sheltered(g,pad)?'종루 보호':'안개 시 −'+FOG_PENALTY
     }
+    if(trial?.blind&&kind==='star')cue='별빛 · '+BLIND_RADIUS+'칸 안 공격 불가'
     if(pad>=0&&kind==='star'&&prism)cue=linksTo(g,prism,pad)?'광선 연결':'연결 불가'
     if(pad>=0&&kind==='prism'&&!full){
       const n=g.towers.filter(t=>linksTo(g,sample,t.pad)).length
@@ -248,6 +253,7 @@ export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,sell
       g.beacon&&!boss?`<b class="counter">${formation(g,waveIndex(g)).tip}</b>`:
       trial?.towers.includes('prism')?prism?beamHint(g,prism):'<b>광선탑과 별빛탑 사이에 길을 두세요.</b>':
       trial?.fog?`<b>안개가 끼면 초록 테두리 밖의 별빛탑 사거리 −${FOG_PENALTY}</b>`:
+      trial?.blind?'<b>별빛은 노란 띠에서만 공격 · 붉은 원 안은 꽃불로 방어</b>':
       trial?.hunt?'<b>별빛탑으로 술사를 먼저 잡고 꽃불로 무리를 막으세요.</b>':
       trial?.escort?ready?`<b>파수꾼 · ${report.lanes.flatMap((lane,i)=>lane.includes('guard')?[i+1]:[]).join('·')}번 길 입구를 서리로 지키세요.</b>`:
         `<b>${threats.guard.hint}</b>`:

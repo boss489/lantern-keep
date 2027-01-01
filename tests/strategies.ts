@@ -67,6 +67,7 @@ export const trialPlans: TrialPlan[][] = [
     { stage: 10, waves: [[[2,'bell'],[3,'star'],[5,'star'],[7,'star']], [3], [3]], perks: ['power','power'] },
     { stage: 8, waves: [[[1,'frost'],[2,'volt'],[8,'volt']], [[0,'frost']], [2]], perks: ['power','power'] },
     { stage: 7, waves: [[[3,'star'],[4,'star'],[2,'bloom']], [3], [3]], perks: ['power','power'], focus: [[3],[],[]] },
+    { stage: 2, waves: [[[0,'star'],[2,'star'],[3,'bloom']], [0], [0]], perks: ['power','reach'] },
   ], [
     { stage: 3, waves: [[[3,'star'],3,[4,'star']], [3], [4]], perks: ['haste','reach'] },
     { stage: 5, waves: [[[1,'bloom'],[0,'frost'],[4,'bloom']], [[5,'bloom']], [[2,'bloom']]], perks: ['haste','reach'] },
@@ -76,5 +77,6 @@ export const trialPlans: TrialPlan[][] = [
     { stage: 10, waves: [[[7,'bell'],[2,'star'],[3,'star'],[4,'star']], [2], [3]], perks: ['reach','power'] },
     { stage: 8, waves: [[[3,'frost'],[4,'volt'],[6,'volt']], [4], [6]], perks: ['power','haste'] },
     { stage: 7, waves: [[[2,'star'],[3,'star'],[1,'bloom']], [2], [2]], perks: ['haste','reach'], focus: [[2],[],[]] },
+    { stage: 2, waves: [[[0,'star'],[1,'bloom'],[2,'bloom']], [0], [0]], perks: ['reach','reach'] },
   ],
 ]

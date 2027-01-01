@@ -3,7 +3,7 @@ import { laneColors } from './scouting'
 import { lit } from './expedition'
 import { drawEnemy, drawKeep, drawTower } from './art'
 import { FOG_PENALTY, trialOf } from './trials'
-import { beamWidth, bellCovers, fogClock, sheltered, inBeam, linksTo, nextTarget, ENEMIES, range, waveIndex, ROAR_RADIUS, type roarForecast, STAGES, TOWERS } from './engine'
+import { beamWidth, bellCovers, fogClock, sheltered, inBeam, linksTo, minimumRange, nextTarget, ENEMIES, range, waveIndex, ROAR_RADIUS, type roarForecast, STAGES, TOWERS } from './engine'
 import { disk, glow, ground, type Ctx } from './landscape'
 import type { Effect, Game, Point, Skin, Stage, TowerKind } from './model'
 
@@ -251,10 +251,17 @@ export class Board {
     if (selection){
       const k=selection.kind
       const r=range(g,selection)
-      disk(c,pt.x,pt.y,r,color[k]+'28')
+      const minimum=minimumRange(g,selection)
+      if(minimum){
+        c.save();c.beginPath();c.arc(pt.x,pt.y,r,0,Math.PI*2)
+        c.moveTo(pt.x+minimum,pt.y);c.arc(pt.x,pt.y,minimum,0,Math.PI*2)
+        c.fillStyle=color[k]+'42';c.fill('evenodd');c.restore()
+      }else disk(c,pt.x,pt.y,r,color[k]+'28')
       if(g.phase==='ready'&&k!=='prism'){
         c.save()
-        c.beginPath();c.arc(pt.x,pt.y,r,0,Math.PI*2);c.clip()
+        c.beginPath();c.arc(pt.x,pt.y,r,0,Math.PI*2)
+        if(minimum){c.moveTo(pt.x+minimum,pt.y);c.arc(pt.x,pt.y,minimum,0,Math.PI*2)}
+        c.clip('evenodd')
         for(const path of s.paths){
           c.beginPath()
           for(const p of path)c.lineTo(p.x,p.y)
@@ -265,6 +272,11 @@ export class Board {
       }
       c.save();c.setLineDash([5,4]);c.lineDashOffset=-t*12
       ring(c,pt.x,pt.y,r,color[k]);c.restore()
+      if(minimum){
+        disk(c,pt.x,pt.y,minimum,'#aa263642')
+        c.save();c.setLineDash([3,5]);ring(c,pt.x,pt.y,minimum,'#ffa1a1',2.2);c.restore()
+        label(c,pt.x,pt.y+minimum-10,'공격 불가','#ffd1cc',10)
+      }
       if(fog&&k==='star'&&!sheltered(g,selected)){
         // The gold circle is always the current firing range.
         const other=r+(fog.active?FOG_PENALTY:-FOG_PENALTY)

@@ -50,3 +50,19 @@ test('next target marks the actual first shot and obeys the healer switch',()=>{
   assert.equal(shot.x,sage.x);assert.equal(shot.y,sage.y)
   assert.equal(nextTarget(g,{...star,kind:'prism'}),undefined)
 })
+
+test('an annulus excludes its inner blind zone and measures overlap from both firing windows',()=>{
+  const ring={...circle(0,8),minimum:3}
+  assert.deepEqual(laneReach(path,ring,[]),{length:20,direct:10,additional:10})
+  const result=laneReach(path,ring,[circle(0,5)])
+  assert.ok(Math.abs(result.direct-10)<1e-9)
+  assert.ok(Math.abs(result.additional-6)<1e-9)
+  const other=laneReach(path,circle(0,5),[ring])
+  assert.ok(Math.abs(other.additional-6)<1e-9)
+  const g=createGame(2,'trial',emptyTraining,'annulus','2027-01-02',0)
+  assert.ok(build(g,0,'star'))
+  const covered=placementReach(g,g.towers[0])![0]
+  const base=createGame(2,'campaign',emptyTraining,'plain','2027-01-02',0)
+  assert.ok(build(base,0,'star'))
+  assert.ok(covered.direct<placementReach(base,base.towers[0])![0].direct)
+})
