@@ -19,7 +19,7 @@ let taps=0
 const tap=async(id:string)=>{await el(id).tap();taps++}
 const load=async():Promise<Profile>=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)!).profile,SAVE_KEY)
 const current=async()=>(await load()).game!
-const shot=async(name:string)=>page.screenshot({path:'docs/screenshots/'+name+'.png',animations:'disabled'})
+const shot=async(name:string)=>page.screenshot({path:(process.env.SCREENSHOT_DIR??'docs/screenshots')+'/'+name+'.png',animations:'disabled'})
 const size=async(width:number,height:number)=>{
   await page.setViewportSize({width,height})
   await page.waitForFunction(([w,h])=>Math.abs(innerWidth-w)<2&&Math.abs(innerHeight-h)<2,[width,height])
@@ -115,6 +115,13 @@ try{
   await shot('pause')
   assert.deepEqual(await current(),saved)
   await page.reload();await el('restart').waitFor()
+  assert.deepEqual(await current(),saved)
+  await page.locator('#overlay [data-do="intel"]').tap();taps++
+  await tap('close')
+  await el('restart').waitFor()
+  assert.deepEqual(await current(),saved)
+  await tap('settings');await page.keyboard.press('Escape')
+  await el('restart').waitFor()
   assert.deepEqual(await current(),saved)
   await tap('close');await tap('speed');await tap('speed');await size(568,320)
   assert.equal(await el('speed').innerText(),'3×')

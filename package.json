@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:touch": "node --import tsx tests/touch.ts",
+    "test:audio": "node --import tsx tests/audio.ts",
     "test:campaign": "node --import tsx tests/campaign.ts"
   },
   "devDependencies": {

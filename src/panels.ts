@@ -108,9 +108,13 @@ export function challenges(p:Profile){
     <p>도전에서 이기면 코인을 받아요. 캠페인 진행도와 최고 별 기록은 그대로예요.</p>`)
 }
 export function options(p:Profile,inGame:boolean) {
-  const fields={sound:'효과음',motion:'장식 애니메이션',vibration:'진동'}
-  return panel('설정',`${(Object.keys(fields) as (keyof typeof fields)[]).map(k=>
-    `<article><div><strong>${fields[k]}</strong></div>${btn('toggle:'+k,p.settings[k]?'켜짐':'꺼짐',p.settings[k]?'primary':'secondary')}</article>`).join('')}
+  const fields={sound:'전체 소리',music:'배경 음악',motion:'장식 애니메이션',vibration:'진동'}
+  return panel('설정',`${(Object.keys(fields) as (keyof typeof fields)[]).map(k=>{
+    const muted=k==='music'&&!p.settings.sound
+    const on=!muted&&(p.settings[k]??true)
+    const label=on?'켜짐':'꺼짐'
+    return `<article><div><strong>${fields[k]}</strong></div>${btn('toggle:'+k,label,on?'primary':'secondary',muted,fields[k]+' '+label)}</article>`
+  }).join('')}
     <p>진동은 지원하는 기기에서만 작동해요.</p>
     ${btn('guide','놀이 방법','secondary wide')}
     <h3>기기 저장 · 버전 ${p.version}</h3>

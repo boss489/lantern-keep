@@ -11,7 +11,7 @@ export interface Profile {
   gems: number
   stars: number[]
   training: Training
-  settings: { sound: boolean; vibration: boolean; motion: boolean }
+  settings: { sound: boolean; music?: boolean; vibration: boolean; motion: boolean }
   tutorial: boolean
   seen: EnemyKind[]
   built: TowerKind[]
@@ -31,7 +31,7 @@ export function newProfile(): Profile {
     version: 1, revision: 0, coins: 0, gems: 0,
     stars: Array(12).fill(0),
     training: { power: 0, life: 0, gold: 0 },
-    settings: { sound: true, vibration: true, motion: true },
+    settings: { sound: true, music: true, vibration: true, motion: true },
     tutorial: false, seen: [], built: [],
     skin: 'default', skins: ['default'], receipts: [], claimed: [],
     game: null, lastRun: '', dailyDay: '', adDay: '',
@@ -227,10 +227,11 @@ function validProfile(value: unknown): value is Profile {
       !unique(p.receipts.map(r => r.sku), PRODUCTS.map(x => x.sku)) ||
       new Set(p.receipts.map(r => r.orderId)).size !== p.receipts.length) return false
   const { power, life, gold } = p.training
-  const { sound, motion, vibration } = p.settings
+  const { sound, music, motion, vibration } = p.settings
   const { wins, losses, kills, bosses, upgrades, daily } = p.stats
   return [power, life, gold].every(n => count(n, 5)) &&
     [sound, motion, vibration].every(b => typeof b === 'boolean') &&
+    (music === undefined || typeof music === 'boolean') &&
     [wins, losses, kills, bosses, upgrades, daily].every(n => count(n)) &&
     unique(p.claimed, missions(p).map(x => x.id)) &&
     (p.game === null || (validGame(p.game) && p.game.id !== p.lastRun &&

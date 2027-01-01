@@ -51,6 +51,33 @@ test('프로필 최초 상태와 캠페인 순서, 자유 도전은 캠페인에
   assert.equal(p.stars[11], 0)
 })
 
+test('음악 설정이 없는 버전 1 백업의 음소거, 전투와 재화 유지', () => {
+  const store = new ProfileStore(new Memory()), p = store.load()
+  delete p.settings.music
+  p.settings.sound = false
+  p.coins = 125
+  const game = start(p)
+  build(game, 1, 'star')
+  startWave(game)
+  step(game, 4)
+  const restored = store.import(p, store.export(p))!
+  assert.equal(restored.settings.sound, false)
+  assert.equal(restored.coins, 125)
+  assert.deepEqual(restored.game, game)
+  restored.settings.music = false
+  restored.settings.sound = true
+  assert.ok(store.save(restored))
+  assert.deepEqual(store.load(), restored)
+})
+
+test('잘못된 음악 설정이 있는 백업으로 현재 기록을 덮어쓰지 않음', () => {
+  const store = new ProfileStore(new Memory()), p = store.load()
+  assert.ok(store.save(p))
+  const invalid = { ...p, settings: { ...p.settings, music: 'off' } } as unknown as Profile
+  assert.equal(store.import(p, store.export(invalid)), null)
+  assert.deepEqual(store.load(), p)
+})
+
 test('해금 전 종루와 시간등이 포함된 전투는 복원하지 않음', () => {
   const store = new ProfileStore(new Memory()), p = store.load()
   const game = start(p)

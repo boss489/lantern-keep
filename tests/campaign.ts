@@ -35,7 +35,7 @@ async function campaign(browser: Browser, strategy: Strategy) {
     taps++
   }
   const capture = async (name: string) => {
-    const path = 'docs/screenshots/campaign-' + strategy + '-' + name + '.png'
+    const path = (process.env.SCREENSHOT_DIR ?? 'docs/screenshots') + '/campaign-' + strategy + '-' + name + '.png'
     await page.screenshot({ path, animations: 'disabled' })
     log('screenshot ' + path)
   }

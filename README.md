@@ -20,7 +20,7 @@ Node.js 24와 npm을 사용했다. 처음 설치할 때는 이 폴더에서 `npm
 | 정적 파일 생성 | `npm run build` | `dist/` |
 | 빌드 결과 확인 | `npm run preview` | [로컬 미리보기](http://127.0.0.1:5223/lantern-keep/) |
 
-Vite의 `base`는 `./`이다. 정적 파일을 하위 경로에서 읽으며 게임에 계정, 온라인 서버, 외부 API가 필요하지 않다. 개발 의존성을 설치한 뒤 브라우저에는 정적 파일만 전달한다. 이 저장소에는 원격 배포 작업이 없다.
+Vite의 `base`는 `./`이다. 정적 파일을 하위 경로에서 읽으며 게임에 계정, 온라인 서버, 외부 API가 필요하지 않다. [GitHub Pages 워크플로](.github/workflows/pages.yml)는 수동으로 실행하며 테스트와 타입 검사를 통과한 뒤 빌드한 `dist/`를 배포한다.
 
 ## 첫 전투
 
@@ -31,6 +31,8 @@ Vite의 `base`는 `./`이다. 정적 파일을 하위 경로에서 읽으며 게
 5. 첫 스테이지를 이기면 주변 탑을 지원하는 **종루**가 열린다. 첫 보스를 이기면 **시간등**이 열린다. 탑 선택을 닫고 전투 중 시간등을 누르면 웨이브당 한 번, 적의 시간만 2초 동안 멈춘다.
 
 왼쪽 위에서 멈추거나 오른쪽 위에서 1·2·3배속을 바꿀 수 있다. 전투 정보 버튼을 누르면 시간이 멈추고 현재 적의 구성, 상성, 축복과 별 조건이 보인다. 생명을 모두 지키면 별 3개, 절반 이상 남기면 2개, 나머지 승리는 1개다. 보스가 성에 닿으면 곧바로 패배한다.
+
+설정에서 **전체 소리**를 끄면 음악과 효과음이 모두 멈춘다. 웨이브 북소리와 보스의 뿔피리 같은 효과음만 듣고 싶다면 **배경 음악**을 끈다. 이전 버전에서 효과음을 꺼 두었다면 전체 소리가 꺼진 상태로 시작한다. 일시정지 메뉴에서 전투 정보를 열었다가 닫으면 일시정지 메뉴로 돌아온다.
 
 ## 지도와 반복 플레이
 
@@ -63,10 +65,13 @@ npm run build
 
 ```sh
 BASE_URL=http://127.0.0.1:5223/lantern-keep/ npm run test:touch
+BASE_URL=http://127.0.0.1:5223/lantern-keep/ npm run test:audio
 BASE_URL=http://127.0.0.1:5223/lantern-keep/ PARALLEL=1 npm run test:campaign
 ```
 
-`test:touch`는 브라우저의 기본 시간으로 진행한다. `test:campaign`은 기본적으로 렌더링 프레임마다 100ms씩 진행하며 게임의 3배속을 누른다. `RAF_MS=0`을 지정하면 브라우저의 기본 프레임 시간을 쓴다. `STRATEGY=star` 또는 `STRATEGY=volt`로 한 조합만 돌릴 수 있다. 두 테스트 모두 새 브라우저 프로필에서 시작하며 실행하면 [화면 캡처](docs/screenshots)를 갱신한다.
+`test:touch`와 `test:audio`는 브라우저의 기본 시간으로 진행한다. `test:audio`는 음소거와 재접속, 일시정지, 사슴왕의 뜰에서 실제로 재생된 음원을 검사한다. `test:campaign`은 기본적으로 렌더링 프레임마다 100ms씩 진행하며 게임의 3배속을 누른다. `RAF_MS=0`을 지정하면 브라우저의 기본 프레임 시간을 쓴다. `STRATEGY=star` 또는 `STRATEGY=volt`로 한 조합만 돌릴 수 있다.
+
+세 테스트 모두 새 브라우저 프로필에서 시작한다. 기본 캡처 경로는 터치와 캠페인이 [docs/screenshots](docs/screenshots), 오디오가 `.local/`이다. 기존 캡처를 보존하려면 명령 앞에 `SCREENSHOT_DIR=.local/`을 붙인다.
 
 [검증 기록](docs/verification.md) · [시장 근거와 창작 범위](docs/sources.md)
 
@@ -79,4 +84,7 @@ BASE_URL=http://127.0.0.1:5223/lantern-keep/ PARALLEL=1 npm run test:campaign
 | `src/art*.ts`, `src/landscape.ts`, `src/board.ts`, `src/icons.ts` | 캐릭터, 마법, 지도와 화면 기호 |
 | `src/main.ts`, `src/ui.ts`, `src/panels.ts`, `src/style.css` | 터치 조작, 메뉴, 애니메이션, 화면 전환과 자동 저장 |
 | `src/profile.ts` | 버전 1 프로필, 훈련과 해금, 재화 정산, 업적, 모의 어댑터 |
+| `src/sound.ts`, `src/samples.ts` | 배경 음악과 효과음 재생, 동시 재생 우선순위와 음소거 |
 | `tests/` | 자동 테스트, 무료 조합의 건설 순서, 브라우저 터치 검증 |
+
+[새 음원의 출처와 변경 전후 청취·측정 결과](AUDIO-QA.md)

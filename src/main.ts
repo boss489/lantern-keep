@@ -1,3 +1,4 @@
+import { sound, type Clip, type Priority } from './sound'
 import './style.css'
 import { Board } from './board'
 import { world } from './landscape'
@@ -13,21 +14,27 @@ const store=new db.ProfileStore()
 let p=store.load(), game:Game|null=null, board:Board|null=null
 let stage=db.unlocked(p), pad=-1, kind:TowerKind|null=null, speed=1, selling=false
 let modal='', sku='', fileText='', lastCommand='', toastTimer=0, stale=false
-let audio:AudioContext|undefined
+const fired = new WeakMap<Game['towers'][number], number>()
+let nextShot = 0
 let frameTime=0,anim=0,checkpoint=0
 const prefs=()=>document.body.classList.toggle('still',!p.settings.motion)
 
-// Short interaction effects are synthesized locally on demand, following a user gesture.
-function cue(freq:number,end:number,duration=.09,haptic=0) {
+function cue(key: Clip, volume: number, rate = 1, haptic = 0, priority?: Priority) {
   if(haptic&&p.settings.vibration)navigator.vibrate?.(haptic)
-  if(!audio||!p.settings.sound||audio.state!=='running')return
-  const source=audio.createOscillator(),gain=audio.createGain(),now=audio.currentTime
-  source.frequency.setValueAtTime(freq,now)
-  source.frequency.exponentialRampToValueAtTime(end,now+duration)
-  gain.gain.setValueAtTime(.045,now)
-  gain.gain.exponentialRampToValueAtTime(.0001,now+duration)
-  source.connect(gain).connect(audio.destination)
-  source.start(now);source.stop(now+duration)
+  sound.play(key, volume, rate, priority)
+}
+
+const shots = { star: 1.2, frost: .86, bloom: .72, volt: 1.55, bell: 1 } as const
+function battleAudio(g: Game, now: number, firstNewId: number) {
+  if (g.enemies.some(e => e.id >= firstNewId && engine.ENEMIES[e.kind].boss))
+    sound.play('boss', .42, 1, 'boss')
+  for (const t of g.towers) {
+    if (t.shots === fired.get(t)) continue
+    fired.set(t, t.shots)
+    if (!t.shots || now < nextShot) continue
+    nextShot = now + 115
+    sound.play(t.kind === 'bell' || t.kind === 'frost' ? 'bell' : 'bolt', .12, shots[t.kind], 'detail')
+  }
 }
 function notify(msg:string) {
   clearTimeout(toastTimer);toast.textContent=msg;toast.classList.add('shown')
@@ -35,6 +42,7 @@ function notify(msg:string) {
 }
 function dialog(id:string,html:string,keepScroll=false) {
   const y=keepScroll?overlay.firstElementChild?.scrollTop||0:0
+  if(id==='pause'||id==='intel'||id==='stale')sound.pause(true)
   modal=id
   app.inert=true
   overlay.innerHTML=`<section class="sheet" role="dialog" aria-modal="true" tabindex="-1">${html}</section>`
@@ -43,6 +51,7 @@ function dialog(id:string,html:string,keepScroll=false) {
   sheet.focus({preventScroll:true});sheet.scrollTop=y
 }
 function dismiss() {
+  sound.pause(false)
   modal='';overlay.replaceChildren();app.inert=false;frameTime=0
 }
 function conflict(){
@@ -111,13 +120,15 @@ function finish(g:Game) {
   if(!prize){conflict();return}
   save()
   if(stale)return
-  cue(g.stars?390:270,g.stars?1150:82,.48,45)
+  cue(g.stars?'bell':'wave',.36,g.stars?1.18:.68,45,'signal')
   dialog('result',ui.result(g,prize))
 }
 function launch(g:Game,resume=false){
   if(stale)return
   dismiss();game=p.game=g
   if(g.mode==='campaign')stage=g.stage
+  nextShot = 0
+  for (const t of g.towers) fired.set(t, t.shots)
   speed=1;resetPick();lastCommand='';checkpoint=g.time
   app.innerHTML=ui.battle(g,p)
   ui.illustrate(app)
@@ -144,7 +155,7 @@ function react(g:Game) {
   if(g.phase==='wave'||g.phase==='ready')return
   resetPick();paint(g)
   if(g.phase==='choice'){
-    cue(510,970,.27,12)
+    cue('bell',.28,1.2,12,'signal')
     save()
     if(!stale)dialog('perks',ui.perks(g))
   }else finish(g)
@@ -157,10 +168,13 @@ function frame(now:number) {
   anim+=dt
   const g=game
   if(g.phase==='wave'){
-    const hp=g.life,kills=g.kills
+    const hp=g.life,kills=g.kills,firstNewId=g.nextId
     engine.step(g,dt*speed)
-    if(hp>g.life)cue(190,75,.22,28)
-    else if(g.kills>kills)cue(660,315,.075)
+    battleAudio(g,now,firstNewId)
+    if(g.phase==='wave'){
+      if(hp>g.life)cue('wave',.29,.75,28)
+      else if(g.kills>kills)sound.play('build',.09,1.38,'detail')
+    }
     refresh(g)
     if(g.phase!=='wave'){react(g);return}
     if(g.time-checkpoint>=1){checkpoint=g.time;save()}
@@ -201,14 +215,14 @@ function acted(ok:boolean,message:string) {
   if(!ok){notify('지금은 진행할 수 없어요.');return}
   save()
   if(stale)return
-  notify(message);cue(420,860,.16,12)
+  notify(message);cue('bell',.23,1.3,12)
 }
 function handle(action:string,arg:string) {
   if(action==='reload'){location.reload();return}
   if(stale)return
   const g=game, n=Number(arg)
   switch(action){
-    case 'close': dismiss();return
+    case 'close': if(modal==='paused-intel')pause();else dismiss();return
     case 'chapter': {
       const ch=Math.ceil(stage/4)+n,first=ch*4-3
       map(Math.max(first,Math.min(db.unlocked(p),ch*4)));return
@@ -256,7 +270,8 @@ function handle(action:string,arg:string) {
     case 'settings':dialog('settings',panels.options(p,!!g));return
     case 'toggle':{
       const key=arg as keyof typeof p.settings
-      p.settings[key]=!p.settings[key];prefs();save()
+      p.settings[key]=!(p.settings[key]??true);prefs();save()
+      if(key==='sound'||key==='music')sound.configure(p.settings)
       if(!stale)dialog('settings',panels.options(p,!!g),true)
       return
     }
@@ -276,7 +291,7 @@ function handle(action:string,arg:string) {
   const built=g.towers.find(t=>t.pad===pad)
   switch(action){
     case 'pause':pause();return
-    case 'intel':dialog('intel',panels.intel(g,p,built?.kind||kind));return
+    case 'intel':dialog(modal==='pause'?'paused-intel':'intel',panels.intel(g,p,built?.kind||kind));return
     case 'next':start(g.stage+1);return
     case 'restart':case 'leave':
       dialog('confirm',panels.confirmBox(action==='restart'?'다시 도전할까요?':'지도로 나갈까요?','진행 중인 전투가 끝나고 이번 전투의 불씨와 축복은 사라져요.',action==='restart'?'retry':'home','pause'))
@@ -287,7 +302,7 @@ function handle(action:string,arg:string) {
       map(g.mode==='campaign'&&g.phase==='won'?Math.min(g.stage+1,12):stage);return
     case 'speed':speed=speed%3+1;app.querySelector('.speed')!.textContent=speed+'×';return
     case 'light':
-      if(engine.ignite(g)){cue(950,290,.46,18);save()}
+      if(engine.ignite(g)){cue('bell',.31,.79,18);save()}
       break
     case 'pad':
       selling=false
@@ -306,16 +321,16 @@ function handle(action:string,arg:string) {
     }break
     case 'build':if(kind&&(kind!=='bell'||p.stars[0])&&engine.build(g,pad,kind)){
       if(g.mode==='campaign'&&g.stage===1)p.tutorial=true
-      cue(310,760,.18,12);resetPick();save()
+      cue('build',.4,1,12);resetPick();save()
     }break
     case 'upgrade':if(engine.upgrade(g,pad)){
-      cue(460,1150,.19,12);notify('강화 완료 · '+built!.level+'단계');resetPick();save()
+      cue('bell',.23,1.15,12);notify('강화 완료 · '+built!.level+'단계');resetPick();save()
     }break
     case 'wave':
-      if(engine.startWave(g)){toast.classList.remove('shown');cue(350,170,.26,16);resetPick();save()}
+      if(engine.startWave(g)){toast.classList.remove('shown');cue('wave',.4,1,16,'signal');resetPick();save()}
       break
     case 'perk':if(engine.choose(g,arg)){
-      resetPick();dismiss();save();cue(680,1150,.19)
+      resetPick();dismiss();save();cue('bell',.22,1.4)
     }break
   }
   refresh(g);paint(g)
@@ -324,19 +339,22 @@ document.addEventListener('click',ev=>{
   const hit=(ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-do]')
   if(!hit||hit.disabled||hit.closest('[inert]'))return
   toast.classList.remove('shown')
-  if(p.settings.sound&&window.AudioContext){
-    try { audio??=new AudioContext(); if(audio.state==='suspended')void audio.resume() }catch{/* optional effect */}
-  }
-  cue(580,330,.05)
   const [action,arg='']=hit.dataset.do!.split(':')
+  if (!['build','wave','upgrade','toggle','pause','intel','light','perk'].includes(action))
+    sound.play('build', .08, 1.6, 'detail')
   handle(action,arg)
+  sound.unlock()
 })
 document.addEventListener('keydown',ev=>{
   if(ev.key!=='Escape')return
   if(!modal)pause()
-  else if(!['perks','result','stale'].includes(modal))dismiss()
+  else if(modal==='guide'||modal==='import')handle('settings','')
+  else if(game&&(modal==='settings'||modal==='confirm'))pause()
+  else if(!['perks','result','stale'].includes(modal))handle('close','')
+  sound.unlock()
 })
 function init(){
+  sound.configure(p.settings)
   prefs()
   if(p.game)launch(p.game,true)
   else map(db.unlocked(p))
