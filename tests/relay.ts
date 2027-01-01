@@ -1,4 +1,5 @@
 // Native Chromium clocks and ordinary touch commands. Storage is read only by the test.
+import { enter } from './entry'
 import assert from 'node:assert/strict'
 import { chromium, type Browser } from 'playwright'
 import { ENEMIES } from '../src/balance'
@@ -39,7 +40,7 @@ async function play(browser: Browser, strategy: Strategy) {
     assert.deepEqual({ ...await read(), revision: 0 }, { ...before, revision: 0 })
   }
   try {
-    await page.goto(base)
+    await enter(page,base)
     assert.ok(await page.evaluate(key => navigator.maxTouchPoints > 0 && !localStorage.getItem(key), SAVE_KEY))
     await tap('challenge'); await capture('entry'); await tap('relay')
     await capture('route')

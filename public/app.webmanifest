@@ -1,0 +1,17 @@
+{
+  "id": "/lantern-keep/",
+  "start_url": "./",
+  "scope": "./",
+  "name": "LANTERN KEEP · 등불 왕국",
+  "short_name": "등불 왕국",
+  "description": "마법탑으로 등불 왕국을 지키는 타워 디펜스",
+  "lang": "ko",
+  "display": "standalone",
+  "background_color": "#0c192c",
+  "theme_color": "#0c192c",
+  "icons": [
+    { "src": "./lantern-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "./lantern-512.png", "type": "image/png", "sizes": "512x512" },
+    { "src": "./lantern-maskable.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ]
+}

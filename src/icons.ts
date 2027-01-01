@@ -5,6 +5,7 @@ const shapes = {
   flame:'<path fill="#ff833d" stroke="#ffce60" d="M13 1c-7 6-2 8-7 10l-1-3C-4 26 28 28 19 8l-1 4Z"/><path fill="#ffef86" d="M12 10q-1 4-4 7a4 4 0 0 0 8 0Z" stroke="none"/>',
   heart:'<path d="M12 21Q-2 12 3 5Q7 1 12 6Q17 1 21 5Q26 12 12 21Z" fill="#fa6874" stroke="#ffb290"/><path d="M5 9Q5 6 8 6"/>',
   star:'<path d="m12 1 3.3 7 7.7 1-5.6 5.3 1.5 7.7-6.9-3.8L5 22l1.5-7.7L1 9l7.7-1Z" fill="#ffcb48" stroke="#fff0a7"/><path stroke="none" fill="#fff19c" d="M12 5v8l-6-3 4-.7Z"/>',
+  download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" stroke-width="2.3"/>',
   gear:'<path d="M10 3h4l1 2 2 1 2-1 2 4-2 1v4l2 1-2 4-2-1-2 1-1 2h-4l-1-2-2-1-2 1-2-4 2-1v-4L3 9l2-4 2 1 2-1Z"/><circle cx="12" cy="12" r="3.5"/>',
   close:'<path d="m6 6 12 12M6 18 18 6" stroke-width="2.5"/>',
   lock:'<path d="M7 11V7a5 5 0 0 1 10 0v4" stroke-width="2.5"/><rect x="4" y="10" width="16" height="12" rx="3" fill="currentColor"/><path d="M12 15v3" stroke="#37455a" stroke-width="3"/>',

@@ -1,5 +1,6 @@
 // Observe the actual Web Audio graph in Chromium. Do not substitute the game
 // clock, decoded files, source nodes, user gestures or save state.
+import { enter } from './entry'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { cuts } from '../src/samples'
@@ -60,7 +61,8 @@ try {
     const peak = samples.reduce((max, v) => Math.max(max, Math.abs(v)), 0)
     return on ? peak > .005 && peak < 1 : peak < .00001
   }, audible)
-  await page.goto(base)
+  await enter(page,base)
+  if (process.env.OFFLINE === '1') requests.length = 0
   await button('play').waitFor()
   assert.ok(await page.evaluate(() => navigator.maxTouchPoints > 0 && !window.meter))
   await tap('settings')

@@ -312,3 +312,19 @@ article strong{font-size:15px}
   .trial-tabs button{padding:1px;gap:0;font-size:12px}
   .trial-tabs canvas{max-width:29px}
 }
+
+.wallet .pack-link{flex:none;flex-direction:column;gap:1px;min-width:44px;min-height:44px;
+  color:#a8e3db;font-size:11px;line-height:1.2;border-radius:10px;background:#102334}
+.wallet .square{width:42px;min-height:44px}
+.wallet .brand{flex:1;min-width:0;container-type:inline-size}
+@container (max-width:120px){
+  .brand span{font-size:12px}
+  .brand span em{font-size:15px}
+}
+@container (max-width:101px){.brand span{display:none}}
+
+.daily-entry{display:grid;grid-template-columns:auto 1fr;gap:6px 10px}
+.daily-entry .primary{grid-column:1/-1}
+.daily-entry small,.daily-entry p{margin:1px 0}
+.sheet:has(.daily-entry) h3{margin:12px 0 0}
+.sheet:has(.daily-entry)>p{font-size:13px;margin:5px 0 9px}

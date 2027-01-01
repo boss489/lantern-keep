@@ -1,5 +1,6 @@
 import { sound, type Clip, type Priority } from './sound'
 import './style.css'
+import { initOffline, renderOffline, manageOffline, inspectOffline } from './offline'
 import { Board } from './board'
 import { world } from './landscape'
 import * as engine from './engine'
@@ -19,7 +20,11 @@ let modal='', sku='', fileText='', lastCommand='', toastTimer=0, stale=false
 const fired = new WeakMap<Game['towers'][number], number>()
 let nextShot = 0
 let frameTime=0,anim=0,checkpoint=0
-const prefs=()=>document.body.classList.toggle('still',!p.settings.motion)
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
+const prefs=()=>document.body.classList.toggle('still',reducedMotion.matches||!p.settings.motion)
+reducedMotion.addEventListener('change',prefs)
+let offlineBack='close'
+let opener:HTMLElement|null=null
 
 function cue(key: Clip, volume: number, rate = 1, haptic = 0, priority?: Priority) {
   if(haptic&&p.settings.vibration)navigator.vibrate?.(haptic)
@@ -45,16 +50,20 @@ function notify(msg:string) {
 function dialog(id:string,html:string,keepScroll=false) {
   const y=keepScroll?overlay.firstElementChild?.scrollTop||0:0
   if(id==='pause'||id==='intel'||id==='stale')sound.pause(true)
+  if(!modal)opener=document.activeElement as HTMLElement
   modal=id
   app.inert=true
   overlay.innerHTML=`<section class="sheet" role="dialog" aria-modal="true" tabindex="-1">${html}</section>`
   ui.illustrate(overlay)
   const sheet=overlay.firstElementChild as HTMLElement
+  const title=sheet.querySelector('h1,h2')
+  if(title){title.id='sheet-title';sheet.setAttribute('aria-labelledby',title.id)}
   sheet.focus({preventScroll:true});sheet.scrollTop=y
 }
 function dismiss() {
   sound.pause(false)
   modal='';overlay.replaceChildren();app.inert=false;frameTime=0
+  opener?.focus({preventScroll:true});opener=null
 }
 function conflict(){
   stale=true
@@ -72,6 +81,7 @@ function map(n=stage) {
   stage=Math.max(1,Math.min(n,12))
   game=null;board=null;dismiss()
   app.innerHTML=ui.home(p,stage)
+  renderOffline()
   world(node('world') as HTMLCanvasElement,Math.ceil(stage/4),p.skin)
 }
 window.addEventListener('resize',()=>{
@@ -82,7 +92,7 @@ function trainingHint(g:Game) {
   return !p.tutorial&&g.mode==='campaign'&&g.stage===1&&g.wave===0&&!g.towers.length
 }
 function paint(g:Game){
-  board?.paint(g,p.skin,p.settings.motion?anim:0,pad,kind,trainingHint(g))
+  board?.paint(g,p.skin,p.settings.motion&&!reducedMotion.matches?anim:0,pad,kind,trainingHint(g))
 }
 function refresh(g:Game) {
   const selected=g.towers.find(t=>t.pad===pad)
@@ -199,9 +209,12 @@ function pause() {
 function persistHidden(){
   if(!game||game!==p.game||stale)return
   if(!modal)pause()
-  else save()
+  // Other sheets already checkpointed the game. Don't stale another tab
+  // simply because a restored pause screen was closed or put to sleep.
+  else if(modal==='intel'||store.status==='unavailable')save()
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)persistHidden()})
+document.addEventListener('freeze',persistHidden)
 window.addEventListener('pagehide',persistHidden)
 window.addEventListener('storage',e=>{if(e.key===db.SAVE_KEY&&!stale)conflict()})
 
@@ -292,6 +305,17 @@ function handle(action:string,arg:string) {
       if(!stale)openShop()
       return
     }
+    case 'offline':
+      if(modal!=='pack-confirm')offlineBack=modal==='settings'?'settings':'close'
+      dialog('offline',panels.offline(offlineBack));renderOffline();void inspectOffline();return
+    case 'pack-remove':
+      dialog('pack-confirm',panels.confirmBox('오프라인 파일을 지울까요?','다음에 열 때 인터넷 연결이 필요해요. 전투와 보상 기록은 그대로 남아요.','pack-delete','offline'));return
+    case 'pack-save':case 'pack-install':case 'pack-apply':case 'pack-delete':
+      if(action==='pack-delete')handle('offline','')
+      if(action==='pack-apply'&&store.status==='unavailable'){
+        notify('자동 저장이 막혀 있어요. 먼저 설정에서 기록을 백업하세요.');return
+      }
+      void manageOffline(action,()=>!stale&&!game&&modal==='offline');return
     case 'settings':dialog('settings',panels.options(p,!!g));return
     case 'toggle':{
       const key=arg as keyof typeof p.settings
@@ -376,6 +400,9 @@ document.addEventListener('click',ev=>{
 document.addEventListener('keydown',ev=>{
   if(ev.key!=='Escape')return
   if(!modal)pause()
+  else if(modal==='offline')handle(offlineBack,'')
+  else if(modal==='pack-confirm')handle('offline','')
+  else if(modal==='trials'||modal==='relay')handle('challenge','')
   else if(modal==='relay-confirm')dialog('relay',panels.relay(p))
   else if(modal==='guide'||modal==='import')handle('settings','')
   else if(game&&(modal==='settings'||modal==='confirm'))pause()
@@ -391,5 +418,6 @@ function init(){
   if(store.status==='corrupt')notify('저장 기록을 읽을 수 없어요. 설정에서 백업 파일을 복원하세요.')
   if(store.status==='unavailable')notify('자동 저장이 막혀 있어요. 설정에서 파일로 백업하세요.')
 }
+initOffline()
 init()
 requestAnimationFrame(frame)

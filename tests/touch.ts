@@ -1,4 +1,5 @@
 // A second suite uses ordinary browser clocks, with no acceleration or game hooks.
+import { enter } from './entry'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { orders } from './strategies'
@@ -78,7 +79,7 @@ async function playRound() {
 }
 
 try{
-  await page.goto(base);await el('play').waitFor()
+  await enter(page,base);await el('play').waitFor()
   assert.ok(await page.evaluate(()=>navigator.maxTouchPoints>0))
   assert.ok(await page.locator('.brand img').evaluate(el=>(el as HTMLImageElement).naturalWidth>0))
   await layouts(false)

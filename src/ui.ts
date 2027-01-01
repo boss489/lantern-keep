@@ -36,6 +36,7 @@ export function home(p:Profile,selection:number) {
     <header class="wallet">
       <div class="brand"><img src="${lantern}" width="34" alt=""><span>LANTERN<em>KEEP</em></span></div>
       ${money('coin',p.coins)}${money('gem',p.gems)}
+      ${btn('offline',icon('download',18)+'<span id="offline-label">설치</span>','pack-link',false,'설치 및 오프라인 플레이')}
       ${btn('settings',icon('gear',24),'square',false,'설정')}
     </header>
     <section class="map">

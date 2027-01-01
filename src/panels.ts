@@ -113,13 +113,25 @@ export function challenges(p:Profile){
     <span><strong>보스 연전 · ${leg?(leg+1)+'전 이어하기':'무료 도전'}</strong>
     <small>${leg?leg+'승 · 다음 상대는 '+ENEMIES[ARENAS[leg].boss].name:'보스 셋과 차례로 겨뤄 보세요.'}</small></span>${icon('next')}`,'relay-door')}
     ${btn('trials',`${medal(3,48)}<span><strong>마법탑 시련 · 금메달 ${gold}/${TRIALS.length}</strong>
-      <small>탑마다 다른 규칙 · 언제든 무료 도전</small></span>${icon('next')}`,'relay-door trials-door')}
-    <h3>일일 도전 · ${day}</h3>
-    <article>${art('wisp',62)}<div><strong>${stageNo(id)} ${STAGES[id-1].name}</strong><p>적이 15% 더 빨라요. 한국 시각 자정에 지도가 바뀌어요.</p></div></article>
-    ${btn('daily',p.dailyDay>=day?'다시 도전 · 코인 20':'오늘의 도전 '+money('coin',60)+money('gem',5),'primary wide')}
-    <h3>자유 도전</h3><p>어느 지도든 고를 수 있어요. 시작 불씨는 75개 더 받지만 적이 25% 짧은 간격으로 나와요.</p>
+      <small>탑마다 다른 규칙 · 무료 도전</small></span>${icon('next')}`,'relay-door trials-door')}
+    <article class="daily-entry">${art('wisp',44)}<div>
+      <strong>일일 도전 · ${stageNo(id)} ${STAGES[id-1].name}</strong>
+      <small>${day} · 한국 시각 자정에 변경</small>
+      <p>적이 15% 더 빨라요.</p></div>
+      ${btn('daily',p.dailyDay>=day?'다시 도전 · 코인 20':'오늘의 도전 '+money('coin',60)+money('gem',5),'primary')}
+    </article>
+    <h3>자유 도전 · 지도 12개</h3><p>어디서든 시작 불씨를 75개 더 받아요. 적은 25% 짧은 간격으로 나와요.</p>
     <div class="levels">${STAGES.map(s=>btn('free:'+s.id,stageNo(s.id)+'<small>'+s.name+'</small>','secondary')).join('')}</div>
     <p>도전에서 이기면 코인을 받아요. 캠페인 진행도와 최고 별 기록은 그대로예요.</p>`)
+}
+export function offline(back:string) {
+  return panel('오프라인 플레이',`
+    <article><div role="status"><strong id="offline-status"></strong><p id="offline-note"></p></div></article>
+    <p>지도 12개와 보스 연전, 마법탑 시련 4개, 음악과 효과음을 이 브라우저에 저장해요.</p>
+    <div id="offline-actions"></div>
+    <h3>홈 화면에서 열기</h3>
+    <p>브라우저 메뉴에서 ‘앱 설치’나 ‘홈 화면에 추가’를 선택하세요. iPhone에서는 Safari의 공유 메뉴를 여세요.</p>
+    <p>앱과 브라우저에 기록이 따로 저장될 수 있어요. 설치 전 설정에서 기록을 백업하고, 앱에서도 오프라인 저장 상태를 확인하세요.</p>`,back)
 }
 export function options(p:Profile,inGame:boolean) {
   const fields={sound:'전체 소리',music:'배경 음악',motion:'장식 애니메이션',vibration:'진동'}
@@ -131,6 +143,7 @@ export function options(p:Profile,inGame:boolean) {
   }).join('')}
     <p>진동은 지원하는 기기에서만 작동해요.</p>
     ${btn('guide','놀이 방법','secondary wide')}
+    ${btn('offline',icon('download')+' 설치 및 오프라인 플레이','secondary wide')}
     <h3>기기 저장 · 버전 ${p.version}</h3>
     <p>이 브라우저에 자동으로 저장해요. 데이터를 지우기 전에 백업 파일을 받아 두세요.</p>
     <div class="row">${btn('export','백업 저장','secondary')+btn('import','파일 복원','secondary')}</div>

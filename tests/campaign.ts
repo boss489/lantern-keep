@@ -1,5 +1,6 @@
 // Run against an already started local server. Each strategy gets empty browser storage.
 // STRATEGY=star|volt|both, RAF_MS=0 for native timing, PARALLEL=1 for two concurrent contexts.
+import { enter } from './entry'
 import assert from 'node:assert/strict'
 import { chromium, type Browser } from 'playwright'
 import { STAGES } from '../src/engine'
@@ -60,7 +61,7 @@ async function campaign(browser: Browser, strategy: Strategy) {
         })
       }, frameMs)
     }
-    await page.goto(base)
+    await enter(page,base)
     await button('play').waitFor()
     assert.ok(await page.evaluate(key => {
       const text = localStorage.getItem(key)

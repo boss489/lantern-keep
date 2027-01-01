@@ -1,4 +1,5 @@
 // Real-time mobile Chromium. No seeded saves, private commands or clock overrides.
+import { enter } from './entry'
 import assert from 'node:assert/strict'
 import { chromium, type Browser } from 'playwright'
 import { SAVE_KEY, type Profile } from '../src/profile'
@@ -34,7 +35,7 @@ async function play(browser:Browser, index:number) {
     assert.deepEqual({...await read(),revision:0},{...before,revision:0})
   }
   try {
-    await page.goto(base)
+    await enter(page,base)
     assert.ok(await page.evaluate(k=>navigator.maxTouchPoints>0&&!localStorage.getItem(k),SAVE_KEY))
     await tap('challenge'); await capture('entry'); await tap('trials')
     for(const [i,plan] of trialPlans[index].entries()) {
