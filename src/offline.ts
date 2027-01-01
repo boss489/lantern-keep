@@ -42,7 +42,7 @@ export function renderOffline() {
   let html = ''
   if (service && !busy) {
     if (waiting && !inGame) html += btn('pack-apply','새 버전으로 다시 열기','primary wide')
-    if (!waiting) html += btn('pack-save',ready?'업데이트 확인':'오프라인 저장 · 약 660 KB',
+    if (!waiting) html += btn('pack-save',ready?'업데이트 확인':'오프라인 저장 · 약 680 KB',
       ready?'secondary wide':'primary wide',!online)
     if (ready && prompt) html += btn('pack-install','홈 화면에 설치','primary wide')
     if (active && !inGame) html += btn('pack-remove','오프라인 파일 삭제','secondary wide')

@@ -1,3 +1,4 @@
+import { CREW, HARBOR, START, STORM_HEALTH, WATCHES, expeditionChoices, formation, lit, supplies, validBeacon, validExpedition } from './expedition'
 import { trialFor, trialOf, medalRank } from './trials'
 import type { Effect, Enemy, EnemyKind, Game, Mode, Point, Tower, TowerKind, Training } from './model'
 import { ENEMIES, PERKS, TOWERS } from './balance'
@@ -29,6 +30,7 @@ function locate(g: Game, e: Enemy) {
 }
 
 export function startingGold(stage: number, mode: Mode, training: Training) {
+  if (mode === 'expedition') return START
   if (mode === 'trial') return trialFor(stage)!.gold
   const budget = mode === 'relay' ? arenaFor(stage)!.gold : mode === 'free' ? 275 : 200
   return budget + 10 * training.gold
@@ -40,12 +42,14 @@ export function createGame(stage: number, mode: Mode, training: Training, id: st
   if (takesGift(mode, stage) ? !gift || !GIFTS.includes(gift) : gift !== undefined) {
     throw new RangeError('Invalid relay blessing')
   }
-  if (mode === 'trial') {
-    if (!trialFor(stage)) throw new RangeError('Unknown mastery trial')
+  if (mode === 'expedition' && stage !== HARBOR.id) throw new RangeError('Unknown expedition')
+  if (mode === 'trial' && !trialFor(stage)) throw new RangeError('Unknown mastery trial')
+  if (mode === 'trial' || mode === 'expedition') {
     training = { power: 0, life: 0, gold: 0 }
   }
   const life = 9 + training.life
   return {
+    ...(mode === 'expedition' ? { beacon: { lower: false, cooldown: 0, storms: [] } } : {}),
     ...(mode === 'trial' ? { spent: 0 } : {}),
     stage, mode, id, day, seed, training: { ...training }, phase: 'ready',
     wave: 0, time: 0, life, maxLife: life, stars: 0, gold: startingGold(stage, mode, training),
@@ -59,6 +63,7 @@ export const refund = (t: Tower) => Math.floor(t.spent * 0.7)
 export const upgradeCost = (t: Tower) => Math.round(TOWERS[t.kind].cost * (t.level === 1 ? 0.9 : 1.4))
 export const range = (g: Game, t: Tower) => TOWERS[t.kind].range + (t.level - 1) * 7 + count(g, 'reach') * 10
 export const damage = (g: Game, t: Tower) => Math.round(TOWERS[t.kind].damage * [0, 1, 1.85, 3.1][t.level]
+  * (g.beacon && lit(g, t.pad) ? 1.5 : 1)
   * (trialOf(g)?.charged?.[waveIndex(g)].includes(t.pad) ? 2 : 1)
   * (1 + g.training.power * 0.05 + count(g, 'power') * 0.15))
 
@@ -67,6 +72,7 @@ export function build(g: Game, pad: number, kind: TowerKind): boolean {
     g.towers.some(t => t.pad === pad) || !Object.hasOwn(TOWERS, kind)) return false
   const trial = trialOf(g)
   if (trial && (!trial.towers.includes(kind) || (trial.limit && g.towers.length >= trial.limit))) return false
+  if (g.beacon && !CREW.includes(kind)) return false
   const spent = TOWERS[kind].cost
   if (spent > g.gold) return false
   g.gold -= spent
@@ -112,7 +118,10 @@ export function ignite(g: Game): boolean {
 }
 export function choose(g: Game, id: string): boolean {
   if (g.phase !== 'choice' || !g.choices.includes(id)) return false
-  g.perks.push(id)
+  if (g.beacon) g.effects = []
+  if (g.beacon && WATCHES[g.wave].storm) {
+    if (id === 'storm') g.beacon.storms.push(g.wave + 1)
+  } else g.perks.push(id)
   if (id === 'gold') g.gold += 70
   if (id === 'mend') g.life = Math.min(g.maxLife, g.life + 3)
   g.choices = []
@@ -128,8 +137,10 @@ function effect(g: Game, kind: Effect['kind'], to: Point, extra: Partial<Effect>
 }
 function summon(g: Game, kind: EnemyKind, path: number, distance = 0, scale = 1) {
   const spec = ENEMIES[kind]
-  const threat = spec.boss ? 1 + g.stage * 0.15
+  const watch = g.beacon && WATCHES[g.wave - 1]
+  const threat = watch ? (spec.boss ? watch.bossHealth! : watch.health) : spec.boss ? 1 + g.stage * 0.15
     : 1 + (g.stage - 1) * 0.033 + (g.wave - 1) * (0.08 + 0.036 * g.stage)
+  if (g.beacon?.storms.includes(g.wave)) scale *= STORM_HEALTH
   if (g.mode === 'relay' && kind === 'eclipse') scale *= 0.75
   const maxHp = Math.round(spec.hp * threat * scale * (trialOf(g)?.health ?? 1))
   const e: Enemy = {
@@ -137,6 +148,7 @@ function summon(g: Game, kind: EnemyKind, path: number, distance = 0, scale = 1)
     elapsed: 0, ability: kind === 'tide' ? 0 : 2, barrier: 0,
   }
   if (g.mode === 'relay' && g.stage === 8 && !spec.boss) e.barrier = Math.ceil(maxHp * 0.25)
+  if (g.beacon) e.barrier = Math.ceil(maxHp * (formation(g, g.wave - 1).barrier ?? 0))
   locate(g, e)
   g.enemies.push(e)
   if (!g.seen.includes(kind)) g.seen.push(kind)
@@ -179,6 +191,7 @@ function move(g: Game, e: Enemy) {
   e.slow = Math.max(0, e.slow - TICK)
   e.ability = Math.max(0, e.ability - TICK)
   let speed = spec.speed
+  if (g.beacon && !e.slow && formation(g, g.wave - 1).rush) speed *= 1.5
   if (g.mode === 'daily') speed *= 1.15
   if (g.mode === 'relay' && g.stage === 12 && !spec.boss && e.path !== 2) speed *= 1.25
   if (e.kind === 'dash' && e.distance > total / 2) speed *= 1.3
@@ -217,7 +230,7 @@ function hit(g: Game, t: Tower, e: Enemy, base: number) {
   const boss = ENEMIES[e.kind].boss
   g.kills++
   if (boss) g.bosses++
-  g.gold += boss ? 40 : 6
+  if (!g.beacon) g.gold += boss ? 40 : 6
   effect(g, 'death', e, { radius: boss ? 49 : 17, duration: boss ? 0.75 : 0.38 })
   if (e.kind === 'bud') {
     if (g.light?.left) (g.light.buds ??= []).push({ path: e.path, distance: e.distance })
@@ -289,20 +302,22 @@ function fire(g: Game, t: Tower) {
 }
 
 function tick(g: Game) {
-  const stage = stageFor(g)
-  const wave = stage.waves[g.wave - 1]
+  const front = g.beacon && formation(g, g.wave - 1)
+  const stage = front ? HARBOR : stageFor(g)
+  const wave = front ? front.wave : stage.waves[g.wave - 1]
+  if (g.beacon?.cooldown) g.beacon.cooldown--
   g.time += TICK
   if (g.effects.length) g.effects = g.effects.filter(fx => (fx.age += TICK) < fx.duration)
   if (!g.light?.left && g.spawned < wave.length) {
     g.nextSpawn -= TICK
     if (g.nextSpawn <= 0) {
       const offset = g.mode === 'daily' ? Math.abs(g.seed) % stage.paths.length : 0
-      const trial = trialOf(g)
-      for (let i = 0; i < (trial?.group ?? 1); i++) {
+      const schedule = front ?? trialOf(g)
+      for (let i = 0; i < (schedule?.group ?? 1); i++) {
         const path = (g.spawned + g.wave + offset) % stage.paths.length
         summon(g, wave[g.spawned++], path)
       }
-      g.nextSpawn = trial ? trial.gap : g.mode === 'relay' && g.stage === 4 ? 0.46 :
+      g.nextSpawn = schedule ? schedule.gap : g.mode === 'relay' && g.stage === 4 ? 0.46 :
         (1 - 0.026 * (g.stage - 1) - 0.03 * (g.wave - 1)) * (g.mode === 'free' ? 0.75 : 1)
     }
   }
@@ -320,16 +335,18 @@ function tick(g: Game) {
   if (!g.life) {
     g.phase = 'lost'
   } else if (!g.enemies.length && !g.light?.buds?.length && g.spawned === wave.length) {
-    if (g.wave === stage.waves.length) {
+    if (g.wave === (front ? WATCHES.length : stage.waves.length)) {
       g.phase = 'won'
       g.stars = g.mode === 'trial' ? medalRank(g) : g.life === g.maxLife ? 3 : g.life >= Math.ceil(g.maxLife / 2) ? 2 : 1
     } else {
       g.phase = 'choice'
-      g.gold += 35
+      g.gold += g.beacon ? supplies(g) : 35
       const odd = (g.seed + g.wave + g.stage) % 2 !== 0
-      g.choices = g.mode === 'trial' ? [...GIFTS] : ['power', odd ? 'reach' : 'haste', g.life < g.maxLife && odd ? 'mend' : 'gold']
+      g.choices = g.beacon ? expeditionChoices(g) : g.mode === 'trial' ? [...GIFTS] :
+        ['power', odd ? 'reach' : 'haste', g.life < g.maxLife && odd ? 'mend' : 'gold']
     }
   }
+  if (g.phase !== 'wave' && g.beacon) g.beacon.cooldown = 0
   if (g.phase !== 'wave' && g.light) g.light.left = 0
 }
 
@@ -359,7 +376,7 @@ export function validGame(value: unknown): value is Game {
   if (!g || !integer(g.stage, STAGES.length) || g.stage === 0 ||
     typeof g.id !== 'string' || !g.id || g.id.length > 128 || !Number.isSafeInteger(g.seed) ||
     typeof g.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(g.day) ||
-    !['campaign', 'free', 'daily', 'relay', 'trial'].includes(g.mode) || !g.training ||
+    !['campaign', 'free', 'daily', 'relay', 'trial', 'expedition'].includes(g.mode) || !validBeacon(g) || !g.training ||
     ![g.training.power, g.training.life, g.training.gold].every(n => integer(n, 5))) return false
   const stage = stageFor(g)
   if (!stage) return false
@@ -372,12 +389,12 @@ export function validGame(value: unknown): value is Game {
     g.maxLife !== 9 + g.training.life || !integer(g.life, g.maxLife) || !integer(g.gold, 10000) ||
     !integer(g.stars, 3) || (g.phase === 'lost') !== (g.life === 0) || (g.phase === 'won') !== (g.stars > 0) ||
     (g.phase === 'won' && (g.wave !== stage.waves.length || (g.mode === 'relay' && (g.bosses !== 1 || !g.time)))) ||
-    !integer(g.kills, g.nextId - 1) || !integer(g.bosses, 1) || !integer(g.upgrades, 1000) ||
-    !distinct(g.seen, ENEMIES) || !distinct(g.built, TOWERS) || !distinct(g.choices, PERKS) ||
-    g.choices.length !== (g.phase === 'choice' ? 3 : 0) ||
-    !Array.isArray(g.perks) || (gifted && !GIFTS.includes(g.perks[0])) ||
-    g.perks.length !== Number(gifted) + (g.phase === 'ready' ? g.wave : g.wave - 1) ||
-    !g.perks.every(x => has(PERKS, x))) return false
+    !integer(g.kills, g.nextId - 1) || !integer(g.bosses, g.beacon ? 3 : 1) || !integer(g.upgrades, 1000) ||
+    !distinct(g.seen, ENEMIES) || !distinct(g.built, TOWERS) ||
+    !Array.isArray(g.choices) || !Array.isArray(g.perks) || !g.perks.every(x => has(PERKS, x))) return false
+  if (!g.beacon && (!distinct(g.choices, PERKS) || g.choices.length !== (g.phase === 'choice' ? 3 : 0) ||
+    (gifted && !GIFTS.includes(g.perks[0])) ||
+    g.perks.length !== Number(gifted) + (g.phase === 'ready' ? g.wave : g.wave - 1))) return false
   const trial = trialOf(g)
   if (trial && (g.light !== undefined || g.training.power || g.training.life || g.training.gold ||
     !integer(g.spent!, 10000) || g.bosses || !g.built.every(k => trial.towers.includes(k)) ||
@@ -399,6 +416,7 @@ export function validGame(value: unknown): value is Game {
       t.spent === TOWERS[t.kind].cost + (t.level >= 2 ? upgradeCost({ ...t, level: 1 }) : 0)
         + (t.level >= 3 ? upgradeCost({ ...t, level: 2 }) : 0)) ||
     new Set(g.towers.map(t => t.pad)).size !== g.towers.length) return false
+  if (g.beacon && !validExpedition(g)) return false
   if (trial && (g.towers.length > (trial.limit ?? stage.pads.length) ||
     (trial.noUpgrade && (g.upgrades || g.towers.some(t => t.level !== 1))) ||
     g.spent! < g.towers.reduce((sum, t) => sum + t.spent, 0))) return false

@@ -1,3 +1,4 @@
+import { recordExpedition, validRecord, type ExpeditionRecord } from './expedition'
 import { ENEMIES, TOWERS } from './balance'
 import { ARENAS, nextLeg, recordLeg, validRelay, type Relay } from './relay'
 import { validTrials, recordTrial, type TrialBook } from './trials'
@@ -22,6 +23,10 @@ export interface Profile {
   receipts: { orderId: string; sku: string }[]
   claimed: string[]
   game: Game | null
+  // Separate slot so pre-expedition v1 clients can read and update the same
+  // profile, even while this run is in progress.
+  voyage?: { game: Game; docked: boolean }
+  expedition?: ExpeditionRecord
   relay?: Relay
   trials?: TrialBook
   lastRun: string
@@ -69,14 +74,33 @@ function discover(p: Profile, g: Game) {
   for (const id of g.built) if (!p.built.includes(id)) p.built.push(id)
 }
 
+export const activeGame = (p: Profile) => p.game ?? (p.voyage && !p.voyage.docked ? p.voyage.game : null)
+
+export function checkpointExpedition(p: Profile, g: Game) {
+  if (activeGame(p)?.id !== g.id || p.voyage?.game.id !== g.id || g.id === p.lastRun || g.mode !== 'expedition' ||
+      g.phase !== 'choice' || !validGame(g)) return 0
+  const { record, gems } = recordExpedition(p.expedition, g)
+  p.expedition = record
+  p.gems += gems
+  return gems
+}
+
 // Settlement and clearing the active run are persisted in a single profile write.
 export function finish(p: Profile, g: Game) {
-  if (!p.game || p.game.id !== g.id || g.id === p.lastRun ||
+  const active = activeGame(p)
+  if (!active || active.id !== g.id || active.mode !== g.mode || g.id === p.lastRun ||
       (g.phase !== 'won' && g.phase !== 'lost') ||
       (g.mode === 'relay' && (g.stage !== ARENAS[nextLeg(p.relay)].id || !validGame(g))) ||
       (g.mode === 'trial' && !validGame(g)) ||
+      (g.mode === 'expedition' && (p.voyage?.game.id !== g.id || !validGame(g))) ||
       (g.mode === 'campaign' && g.stage > unlocked(p))) return null
-  p.game = null
+  let gems = 0
+  if (g.mode === 'expedition') {
+    const result = recordExpedition(p.expedition, g)
+    if (result.record) p.expedition = result.record
+    gems = result.gems
+    delete p.voyage
+  } else p.game = null
   p.lastRun = g.id
   discover(p, g)
   p.stats.kills += g.kills
@@ -84,10 +108,11 @@ export function finish(p: Profile, g: Game) {
   p.stats.bosses += g.bosses
   if (g.phase === 'lost') {
     p.stats.losses++
-    return { coins: 0, gems: 0, stars: 0, first: false }
+    p.gems += gems
+    return { coins: 0, gems, stars: 0, first: false }
   }
   p.stats.wins++
-  let coins = 20, gems = 0, first = false
+  let coins = 20, first = false
   if (g.mode === 'campaign') {
     const best = p.stars[g.stage - 1]
     first = best === 0
@@ -249,9 +274,13 @@ function validProfile(value: unknown): value is Profile {
     (music === undefined || typeof music === 'boolean') &&
     [wins, losses, kills, bosses, upgrades, daily].every(n => count(n)) &&
     unique(p.claimed, missions(p).map(x => x.id)) &&
+    (p.expedition === undefined || validRecord(p.expedition)) &&
+    (p.voyage === undefined || (p.voyage && typeof p.voyage.docked === 'boolean' &&
+      validGame(p.voyage.game) && p.voyage.game.mode === 'expedition' &&
+      p.voyage.game.id !== p.lastRun && p.voyage.game.id !== p.game?.id)) &&
     (p.trials === undefined || validTrials(p.trials)) &&
     (p.relay === undefined || validRelay(p.relay)) &&
-    (p.game === null || (validGame(p.game) && p.game.id !== p.lastRun &&
+    (p.game === null || (validGame(p.game) && p.game.mode !== 'expedition' && p.game.id !== p.lastRun &&
       (p.game.mode !== 'relay' || p.game.stage === ARENAS[nextLeg(p.relay)].id) &&
       (!p.game.light || p.stars[3] > 0) &&
       (!p.game.built.includes('bell') || p.stars[0] > 0) &&
@@ -329,6 +358,7 @@ export class ProfileStore {
         this.storage.setItem(SAVE_KEY + '.damaged', JSON.stringify([this.main, this.mirror]))
       }
       if (p.game) discover(p, p.game)
+      if (p.voyage) discover(p, p.voyage.game)
       const next = { ...p, revision: p.revision + 1 }
       if (!validProfile(next)) throw Error()
       const text = this.export(next)

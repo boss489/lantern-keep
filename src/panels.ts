@@ -1,9 +1,10 @@
+import { expeditionDoor, expeditionIntel } from './expedition-ui'
 import type { Profile } from './profile'
 import { missions, trainCost, PRODUCTS, today } from './profile'
 import { ARENAS, GIFTS, arenaFor, nextLeg, stageFor, totalCs, totalStars } from './relay'
 import { TRIALS, trialOf, medalNames, type TrialRecord } from './trials'
 import { icon, medal, stars } from './icons'
-import { btn, close, money, art, towerKeys, stageNo, dailyMap, battleLabel, perkButton } from './ui'
+import { btn, close, money, art, towerKeys, towerList, stageNo, dailyMap, battleLabel, perkButton } from './ui'
 import { TOWERS, ENEMIES, STAGES, PERKS, waveIndex, startingGold } from './engine'
 import type { Game, EnemyKind, TowerKind, Training } from './model'
 
@@ -34,9 +35,9 @@ export function intro(skin:Profile['skin']) {
 export function intel(g:Game,p:Profile,focus:TowerKind|null) {
   const s=stageFor(g),i=waveIndex(g)
   const trial=trialOf(g)
-  const towers=(trial?.towers??towerKeys).filter(k=>k!==focus)
+  const towers=towerList(g).filter(k=>k!==focus)
   const wave=s.waves[i],arena=g.mode==='relay'?arenaFor(g.stage):undefined
-  return panel('전투 정보',`<p class="tip">${arena?arena.rule+' · ':''}${s.tip}</p>
+  return panel('전투 정보',`${g.beacon?expeditionIntel(g):`<p class="tip">${arena?arena.rule+' · ':''}${s.tip}</p>`}
     ${trial?`<strong>${trial.rule} · 쓴 불씨 ${g.spent} / ${trial.par}</strong>
       ${medalGuide(trial.par)}<p>적 ${trial.group}마리씩 ${trial.gap}초 간격 · 체력 ${trial.health}배</p>`:''}
     ${arena&&i===0?'<h3>두 번째 웨이브에 등장</h3>'+monster(arena.boss):''}
@@ -44,11 +45,11 @@ export function intel(g:Game,p:Profile,focus:TowerKind|null) {
     <h3>웨이브 ${i+1} · ${wave.length}마리</h3>
     <div class="lineup">${[...new Set(wave)].map(k=>`<span>${art(k,38)}×${wave.filter(x=>x===k).length}</span>`).join('')}</div>
     ${[...new Set(wave)].map(monster).join('')}
-    ${trial?'':`<h3>왕국 기술 · 시간등</h3>
+    ${trial||g.beacon?'':`<h3>왕국 기술 · 시간등</h3>
     <p>${g.light?'전투 중에 탑 선택을 해제한 뒤 시간등을 누르세요. 웨이브마다 한 번, 그림자의 이동과 기술, 등장을 2초간 멈춰요. 탑은 계속 공격해요.':'캠페인 1-4에서 사슴왕을 물리치면 사용할 수 있어요.'}</p>`}
-    <h3>받은 축복</h3><p>${g.perks.map(k=>PERKS[k].name).join(' · ')||'첫 웨이브를 막으면 축복을 고를 수 있어요.'}</p>
+    <h3>받은 축복</h3><p>${g.perks.map(k=>PERKS[k].name).join(' · ')||(g.beacon?'보스전 전에 축복을 골라요.':'첫 웨이브를 막으면 축복을 고를 수 있어요.')}</p>
     ${towers.length?'<h3>마법탑 기본 능력</h3>'+towers.map(k=>towerInfo(k,p)).join(''):''}
-    ${trial?'':`<h3>별을 받는 조건</h3><p>생명이 가득 차면 3개, 절반 이상이면 2개, 남은 생명이 절반보다 적으면 1개를 받아요. 보스가 성에 닿으면 바로 패배해요.</p>`}`)
+    ${trial||g.beacon?'':`<h3>별을 받는 조건</h3><p>생명이 가득 차면 3개, 절반 이상이면 2개, 남은 생명이 절반보다 적으면 1개를 받아요. 보스가 성에 닿으면 바로 패배해요.</p>`}`)
 }
 export function book(p:Profile,enemy:boolean) {
   return panel('왕국 도감',`<div class="row tabs">
@@ -114,6 +115,7 @@ export function challenges(p:Profile){
     <small>${leg?leg+'승 · 다음 상대는 '+ENEMIES[ARENAS[leg].boss].name:'보스 셋과 차례로 겨뤄 보세요.'}</small></span>${icon('next')}`,'relay-door')}
     ${btn('trials',`${medal(3,48)}<span><strong>마법탑 시련 · 금메달 ${gold}/${TRIALS.length}</strong>
       <small>탑마다 다른 규칙 · 무료 도전</small></span>${icon('next')}`,'relay-door trials-door')}
+    ${expeditionDoor(p)}
     <article class="daily-entry">${art('wisp',44)}<div>
       <strong>일일 도전 · ${stageNo(id)} ${STAGES[id-1].name}</strong>
       <small>${day} · 한국 시각 자정에 변경</small>
@@ -127,7 +129,7 @@ export function challenges(p:Profile){
 export function offline(back:string) {
   return panel('오프라인 플레이',`
     <article><div role="status"><strong id="offline-status"></strong><p id="offline-note"></p></div></article>
-    <p>지도 12개와 보스 연전, 마법탑 시련 4개, 음악과 효과음을 이 브라우저에 저장해요.</p>
+    <p>지도 12개와 보스 연전, 마법탑 시련 4개, 등대 원정, 음악과 효과음을 이 브라우저에 저장해요.</p>
     <div id="offline-actions"></div>
     <h3>홈 화면에서 열기</h3>
     <p>브라우저 메뉴에서 ‘앱 설치’나 ‘홈 화면에 추가’를 선택하세요. iPhone에서는 Safari의 공유 메뉴를 여세요.</p>
@@ -154,7 +156,8 @@ export function pauseView(g:Game){
     <h2>일시정지</h2><p>웨이브 ${waveIndex(g)+1} · 처치 ${g.kills} · 생명 ${g.life}/${g.maxLife}</p>
     ${btn('close',icon('play',16)+' 계속하기','primary wide')}
     <div class="row">${btn('intel',icon('book')+' 전투 정보','secondary')+btn('settings',icon('gear')+' 설정','secondary')}</div>
-    <div class="row">${btn('restart',icon('retry')+' 재도전','secondary')+btn('leave',icon('map')+' 지도','secondary')}</div></div>`
+    <div class="row">${btn('restart',icon('retry')+' 재도전','secondary')+
+      (g.beacon?btn('dock',icon('map')+' 저장 후 지도','secondary'):btn('leave',icon('map')+' 지도','secondary'))}</div></div>`
 }
 export function confirmBox(title:string,desc:string,action:string,back:string) {
   return `<h2>${title}</h2><p>${desc}</p><div class="row">${btn(back,'취소','secondary')+btn(action,'확인','danger')}</div>`

@@ -13,6 +13,7 @@
     "test:audio": "node --import tsx tests/audio.ts",
     "test:offline": "node --import tsx tests/offline.ts",
     "test:relay": "node --import tsx tests/relay.ts",
+    "test:expedition": "node --import tsx tests/expedition.ts",
     "test:trials": "node --import tsx tests/trials.ts",
     "test:campaign": "node --import tsx tests/campaign.ts"
   },

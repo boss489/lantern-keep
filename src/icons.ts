@@ -37,3 +37,23 @@ export function stars(n:number) {
 export function medal(rank:number,size=22) {
   return `<span class="medal" style="color:${['#65829c','#e79256','#c7e5ff','#ffce44'][rank]}">${icon('medal',size)}</span>`
 }
+
+// A swivelling lantern above a striped stone lighthouse.
+export function beacon(size = 48, lower = false) {
+  return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 64 64">
+    <g transform="${lower?'translate(0 38) scale(1 -1)':''}">
+      <path d="M32 19 1 1v18l31 2 31-2V1Z" fill="#ffef93" opacity=".4"/>
+      <path d="M32 19 3 5v8l29 8 29-8V5Z" fill="#ffeeb1" opacity=".8"/>
+    </g>
+    <g stroke="#152441" stroke-width="2.5" stroke-linejoin="round">
+      <path d="M26 23h12l6 32H20Z" fill="#ffebbf"/>
+      <path d="m25 30 15 5 1 7-18-6Z" fill="#ea635d" stroke="none"/>
+      <path d="M22 24h20v4H22z" fill="#789bc0"/>
+      <path d="M25 14h14v10H25Z" fill="#ffcf55"/>
+      <path d="m21 14 11-9 11 9Z" fill="#f5715e"/>
+      <path d="M29 54v-9a3 3 0 0 1 6 0v9" fill="#345078"/>
+      <path d="M9 53q6-6 12 0t12 0 12 0 12 0v5H9" fill="#4bbcc4" stroke="#a5f4ea" stroke-width="2"/>
+    </g>
+    <circle cx="32" cy="19" r="4" fill="#fffde0"/>
+  </svg>`
+}

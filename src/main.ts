@@ -1,10 +1,12 @@
+import { HARBOR, formation, lit, turnBeam } from './expedition'
+import { expeditionBrief, expeditionChoice, expeditionResult } from './expedition-ui'
 import { sound, type Clip, type Priority } from './sound'
 import './style.css'
 import { initOffline, renderOffline, manageOffline, inspectOffline } from './offline'
 import { Board } from './board'
 import { world } from './landscape'
 import * as engine from './engine'
-import { ARENAS, arenaFor, nextLeg, stageFor, takesGift } from './relay'
+import { ARENAS, nextLeg, stageFor, takesGift } from './relay'
 import { trialOf } from './trials'
 import * as db from './profile'
 import * as ui from './ui'
@@ -98,7 +100,21 @@ function refresh(g:Game) {
   const selected=g.towers.find(t=>t.pad===pad)
   const stage=stageFor(g), current=engine.waveIndex(g)+1
   const boss=g.enemies.find(e=>engine.ENEMIES[e.kind].boss)
-  const key=[g.phase,g.wave,g.gold,g.life,pad,kind,selling,selected?.level,boss?.id,
+  if(g.beacon){
+    const beam=app.querySelector<HTMLButtonElement>('.beam')!
+    const b=g.beacon, left=Math.ceil(b.cooldown/5)
+    if(beam.dataset.lower!==String(b.lower)){
+      beam.dataset.lower=String(b.lower)
+      beam.innerHTML=ui.beaconControl(g)
+      beam.setAttribute('aria-label','등대 방향 전환 · '+(b.lower?'아랫길':'윗길')+' 공격력 50% 증가')
+    }
+    const elapsed=g.time.toFixed(1)+'초'
+    if(node('watch-time').textContent!==elapsed)node('watch-time').textContent=elapsed
+    if(beam.disabled!==(left>0))beam.disabled=left>0
+    const label=left?(left/10).toFixed(1)+'초':'방향 전환'
+    if(node('turn').textContent!==label)node('turn').textContent=label
+  }
+  const key=[g.beacon?.lower,g.phase,g.wave,g.gold,g.life,pad,kind,selling,selected?.level,boss?.id,
     !!g.enemies.length,g.light?.used,!!g.light?.left].join('/')
   if (key!==lastCommand){
     lastCommand=key
@@ -108,6 +124,10 @@ function refresh(g:Game) {
     const controls=ui.command(g,pad,kind,trainingHint(g),selling)
     node('details').innerHTML=controls.detail
     const focus=selected?.kind||kind
+    if(g.beacon){
+      const watch=formation(g,current-1)
+      node('stage-name').textContent=(g.beacon.storms.includes(current)?'폭풍 · ':'')+watch.name
+    }
     node('tactic').textContent=focus?engine.TOWERS[focus].description:boss?engine.ENEMIES[boss.kind].description:stage.tip
     if(node('command').dataset.last!==controls.buttons){
       node('command').innerHTML=controls.buttons
@@ -116,21 +136,21 @@ function refresh(g:Game) {
     }
     const trial=trialOf(g)
     if(trial)node('trial-meter').innerHTML=ui.trialMeter(g,pad,kind,selling)
-    for(const k of trial?.towers??ui.towerKeys) {
+    for(const k of ui.towerList(g)) {
       const button=app.querySelector<HTMLElement>('[data-do="tower:'+k+'"]')!
       button.classList.toggle('chosen',(selected?.kind||kind)===k)
       button.classList.toggle('expensive',engine.TOWERS[k].cost>g.gold)
     }
     stage.pads.forEach((_,i)=>{
       const t=g.towers.find(t=>t.pad===i)
-      const charged=trial?.charged?.[current-1].includes(i)?' 번개 표식':''
+      const charged=lit(g,i)?' 등대 조명':trial?.charged?.[current-1].includes(i)?' 번개 표식':''
       app.querySelector('[data-do="pad:'+i+'"]')!.setAttribute('aria-label',(i+1)+'번 자리 '+(t?engine.TOWERS[t.kind].name+' '+t.level+'단계':'비어 있음')+charged)
     })
   }
   if(boss&&node('boss'))node('boss').textContent=engine.ENEMIES[boss.kind].name+'  '+boss.hp+' / '+boss.maxHp+(boss.barrier?' · 방패 '+boss.barrier:'')
   if(boss&&node('countdown')){
     const left=(Math.ceil(boss.ability*10)/10).toFixed(1)
-    node('countdown').textContent=arenaFor(g.stage)!.skill+' '+left+'초'
+    node('countdown').textContent=ARENAS.find(a=>a.boss===boss.kind)!.skill+' '+left+'초'
   }
   node('bar').style.width=(g.phase==='ready'?0:100*g.spawned/stage.waves[current-1].length)+'%'
 }
@@ -140,12 +160,15 @@ function finish(g:Game) {
   save()
   if(stale)return
   cue(g.stars?'bell':'wave',.36,g.stars?1.18:.68,45,'signal')
-  dialog('result',g.mode==='trial'?panels.trialResult(g,p,prize):
+  dialog('result',g.beacon?expeditionResult(g,p,prize):
+    g.mode==='trial'?panels.trialResult(g,p,prize):
     g.mode==='relay'?panels.relayResult(g,p,prize.coins):ui.result(g,prize))
 }
 function launch(g:Game,resume=false){
   if(stale)return
-  dismiss();game=p.game=g
+  dismiss();game=g
+  if(g.beacon)p.voyage={game:g,docked:false}
+  else p.game=g
   if(g.mode==='campaign')stage=g.stage
   nextShot = 0
   for (const t of g.towers) fired.set(t, t.shots)
@@ -157,10 +180,10 @@ function launch(g:Game,resume=false){
   if(g.phase==='won'||g.phase==='lost'){finish(g);return}
   if(!resume)save()
   if(stale)return
-  if(g.phase==='choice')dialog('perks',ui.perks(g))
+  if(g.phase==='choice')dialog('perks',g.beacon?expeditionChoice(g):ui.perks(g))
   else if(resume)dialog('pause',panels.pauseView(g))
   else if(trainingHint(g))dialog('intro',panels.intro(p.skin))
-  else if(g.mode!=='relay'&&g.mode!=='trial')notify(stageFor(g).tip)
+  else if(!g.beacon&&g.mode!=='relay'&&g.mode!=='trial')notify(stageFor(g).tip)
 }
 function start(n:number,mode:Mode='campaign',gift?:string) {
   if(mode==='campaign'&&n>db.unlocked(p))return
@@ -168,7 +191,7 @@ function start(n:number,mode:Mode='campaign',gift?:string) {
   // IDs are local settlement keys. Mobile LAN previews may lack randomUUID.
   const id=crypto.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)
   const fresh=engine.createGame(n,mode,p.training,id,day,ui.seedFor(mode,day,n),gift)
-  if(mode!=='trial'&&p.stars[3])fresh.light={used:false,left:0}
+  if(!fresh.beacon&&mode!=='trial'&&p.stars[3])fresh.light={used:false,left:0}
   launch(fresh)
 }
 function react(g:Game) {
@@ -176,8 +199,9 @@ function react(g:Game) {
   resetPick();paint(g)
   if(g.phase==='choice'){
     cue('bell',.28,1.2,12,'signal')
+    const gems=g.beacon?db.checkpointExpedition(p,g):0
     save()
-    if(!stale)dialog('perks',ui.perks(g))
+    if(!stale)dialog('perks',g.beacon?expeditionChoice(g,gems):ui.perks(g))
   }else finish(g)
 }
 function frame(now:number) {
@@ -202,12 +226,12 @@ function frame(now:number) {
   paint(g)
 }
 function pause() {
-  if(!game||stale||game!==p.game)return
+  if(!game||stale||game!==db.activeGame(p))return
   save()
   if(!stale)dialog('pause',panels.pauseView(game))
 }
 function persistHidden(){
-  if(!game||game!==p.game||stale)return
+  if(!game||game!==db.activeGame(p)||stale)return
   if(!modal)pause()
   // Other sheets already checkpointed the game. Don't stale another tab
   // simply because a restored pause screen was closed or put to sleep.
@@ -257,6 +281,14 @@ function handle(action:string,arg:string) {
     case 'play': start(stage);return
     case 'daily': start(ui.dailyMap(db.today()),'daily');return
     case 'free': start(n,'free');return
+    case 'expedition':dialog('expedition',expeditionBrief(p));return
+    case 'expedition-start':
+      if(p.voyage){
+        p.voyage.docked=false
+        save()
+        launch(p.voyage.game,true)
+      }else start(HARBOR.id,'expedition')
+      return
     case 'trials':
       if(g)map()
       dialog('trials',panels.trials(p,arg?n:undefined));return
@@ -339,11 +371,22 @@ function handle(action:string,arg:string) {
   if(!g)return
   const built=g.towers.find(t=>t.pad===pad)
   switch(action){
+    case 'dock':
+      if(p.voyage?.game===g){
+        p.voyage.docked=true
+        if(save()){map();notify('도전에서 등대 원정을 이어갈 수 있어요.')}
+        else p.voyage.docked=false
+      }
+      return
+    case 'beam':
+      if(turnBeam(g)){cue('bell',.25,g.beacon!.lower ? .86 : 1.18,10);save()}
+      break
     case 'pause':pause();return
     case 'intel':dialog(modal==='pause'?'paused-intel':'intel',panels.intel(g,p,built?.kind||kind));return
     case 'next':start(g.stage+1);return
     case 'restart':case 'leave':
-      dialog('confirm',panels.confirmBox(action==='restart'?'다시 도전할까요?':'지도로 나갈까요?',g.mode==='relay'?
+      dialog('confirm',panels.confirmBox(action==='restart'?'다시 도전할까요?':'지도로 나갈까요?',g.beacon?
+        '첫 웨이브부터 다시 시작해요. 달성한 기록과 받은 보석은 남아요.':g.mode==='relay'?
         '이번 전투의 탑과 불씨는 초기화돼요. 앞서 이긴 전투의 기록은 남아요.':'진행 중인 전투가 끝나고 이번 전투의 불씨와 축복은 사라져요.',action==='restart'?'retry':'home','pause'))
       return
     case 'retry':
@@ -392,7 +435,7 @@ document.addEventListener('click',ev=>{
   if(!hit||hit.disabled||hit.closest('[inert]'))return
   toast.classList.remove('shown')
   const [action,arg='']=hit.dataset.do!.split(':')
-  if (!['build','wave','upgrade','toggle','pause','intel','light','perk'].includes(action))
+  if (!['build','wave','upgrade','toggle','pause','intel','light','beam','perk'].includes(action))
     sound.play('build', .08, 1.6, 'detail')
   handle(action,arg)
   sound.unlock()
@@ -402,7 +445,7 @@ document.addEventListener('keydown',ev=>{
   if(!modal)pause()
   else if(modal==='offline')handle(offlineBack,'')
   else if(modal==='pack-confirm')handle('offline','')
-  else if(modal==='trials'||modal==='relay')handle('challenge','')
+  else if(modal==='trials'||modal==='relay'||modal==='expedition')handle('challenge','')
   else if(modal==='relay-confirm')dialog('relay',panels.relay(p))
   else if(modal==='guide'||modal==='import')handle('settings','')
   else if(game&&(modal==='settings'||modal==='confirm'))pause()
@@ -412,7 +455,8 @@ document.addEventListener('keydown',ev=>{
 function init(){
   sound.configure(p.settings)
   prefs()
-  if(p.game)launch(p.game,true)
+  const current=db.activeGame(p)
+  if(current)launch(current,true)
   else map(db.unlocked(p))
   if(store.status==='recovered')notify('백업에서 저장 기록을 복구했어요.')
   if(store.status==='corrupt')notify('저장 기록을 읽을 수 없어요. 설정에서 백업 파일을 복원하세요.')

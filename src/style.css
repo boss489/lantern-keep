@@ -328,3 +328,60 @@ article strong{font-size:15px}
 .daily-entry small,.daily-entry p{margin:1px 0}
 .sheet:has(.daily-entry) h3{margin:12px 0 0}
 .sheet:has(.daily-entry)>p{font-size:13px;margin:5px 0 9px}
+
+/* Lighthouse expedition */
+.lighthouse{background:linear-gradient(120deg,#674737,#213759 75%);border-color:#e1b36f}
+.relay-door.lighthouse{margin-top:9px;padding-left:10px;gap:12px}
+.lighthouse small{color:#ffe3b8}
+.watch-gates{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.watch-gates>div{display:grid;justify-items:center;padding:5px 2px;gap:3px;
+  background:#0b2037;border:1px solid #557083;border-radius:15px;font-weight:700;font-size:13px}
+.watch-gates small,.watch-track span,.logbook{display:flex;align-items:center;justify-content:center;gap:5px}
+.watch-gates .passed,.watch-track .passed{background:#17534f;border-color:#7bd1be;color:#d6fff1}
+.watch-track{display:grid;grid-template-columns:repeat(9,1fr);gap:4px;margin:10px 0 14px}
+.watch-track span{background:#091a30;border:1px solid #567086;height:27px;border-radius:8px;color:#afcbd7;
+  font-size:12px;font-weight:bold}
+#watch-time{font-variant-numeric:tabular-nums}
+.watch-track .tempest{border-color:#dea9fa;background:#5b3877;color:#ffefff}
+.watch-track .here{border-color:#ffdb91;color:#ffdf9c;background:#774727}
+.watch-choice .perk.sea{background:linear-gradient(120deg,#214e58,#122942);border-color:#5da298}
+.watch-choice .perk.storm{background:linear-gradient(120deg,#493961,#20253f);border-color:#b08ed7}
+.sea small{margin:3px 0}
+.sea>span{display:flex;align-items:center}
+.sea canvas+canvas{margin-left:-13px}
+.logbook{padding:8px;border-radius:12px;background:#0a1b32;flex-wrap:wrap;font-size:14px;margin:9px 0}
+.logbook small{width:100%;text-align:center}
+.watch-note{font-size:13px}
+.result>svg{margin:8px auto}
+.towers .beam{border-color:var(--gold);background:linear-gradient(155deg,#715137,#254566 62%,#11233b);gap:2px}
+.towers .beam span{color:#fff1a6}
+.towers .beam:disabled{filter:saturate(.6);opacity:.9}
+#turn{font-variant-numeric:tabular-nums;color:#a4f6ef}
+.counter{text-align:center;line-height:1.3}
+@media(max-width:365px),(max-height:710px){
+  .watch-gates canvas{max-width:34px}
+  .lighthouse>svg{width:39px}
+  .lighthouse p,.watch-choice p,.sheet:has(.watch-gates)>p{font-size:12px}
+  .watch-choice .perk.sea{padding:9px 7px}
+  .sea canvas{max-width:30px}
+  .towers .beam{gap:0}
+  .beam svg{width:34px;height:34px}
+  #turn,.towers .beam>span:first-child{font-size:10px}
+}
+@media (orientation:landscape) and (min-width:520px) and (max-height:500px){
+  .sheet:has(.watch-gates),.watch-choice{display:grid;grid-template-columns:1fr 1fr;column-gap:10px}
+  .sheet:has(.watch-gates) .heading,.watch-choice .watch-track,.watch-choice>strong{grid-column:1/-1;margin:0 0 4px}
+  .sheet:has(.watch-gates) .lighthouse{grid-area:3/1/5;padding:4px;margin:3px 0}
+  .sheet:has(.watch-gates)>p{margin:0}
+  .sheet:has(.watch-gates) .primary,.watch-choice .wide{margin:4px 0}
+  .watch-choice h2{font-size:16px}
+  .watch-choice .gifts{grid-area:3/2/6}
+  .watch-choice .perk.sea{grid-row:4;margin:0}
+  .watch-choice>p{margin:0}
+  .watch-choice .row{margin:4px 0}
+  .watch-choice .lighthouse{margin:4px 0;padding:5px}
+  .sheet:has(.watch-gates) .watch-note{grid-column:1/-1;font-size:11px;line-height:1.25}
+  .sheet:has(.watch-gates) .heading{padding:0 0 3px}
+  .sheet:has(.watch-gates) .logbook{margin:4px 0;padding:4px}
+  .sheet:has(.watch-gates) p{line-height:1.32}
+}

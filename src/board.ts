@@ -1,3 +1,4 @@
+import { lit } from './expedition'
 import { drawEnemy, drawKeep, drawTower } from './art'
 import { trialOf } from './trials'
 import { ENEMIES, range, waveIndex, STAGES, TOWERS } from './engine'
@@ -93,6 +94,28 @@ export class Board {
   paint(g:Game,skin:Skin,t:number,selected:number,blueprint:TowerKind|null,guide:boolean) {
     const c=this.c,s=STAGES[g.stage-1]
     c.drawImage(this.background,0,0,360,450)
+    if(g.beacon){
+      // Sweep the lit half in amber. The centre pad sits just below the divide.
+      const y=g.beacon.lower?314:121
+      const light=c.createLinearGradient(0,y-111,0,y+111)
+      light.addColorStop(0,'#ffed8e00')
+      light.addColorStop(.5,'#ffdf783b')
+      light.addColorStop(1,'#ffed8e00')
+      c.fillStyle=light
+      c.fillRect(0,y-111,360,222)
+      for(const [i,p] of s.pads.entries()){
+        if(!lit(g,i))continue
+        glow(c,p.x,p.y,31,'#ffca57')
+        ring(c,p.x,p.y,21,'#795039',4)
+        ring(c,p.x,p.y,21,'#fff18e',2.5)
+        c.save()
+        c.translate(p.x+18,p.y-13)
+        c.rotate(Math.PI/4)
+        c.fillStyle='#ffcc4c';c.strokeStyle='#593322';c.lineWidth=2
+        c.strokeRect(-4,-4,8,8);c.fillRect(-4,-4,8,8)
+        c.restore()
+      }
+    }
     const frozen=g.light?.left||0
     if(frozen){
       c.fillStyle='#5551c551'
