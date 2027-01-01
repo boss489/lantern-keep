@@ -131,7 +131,8 @@ function refresh(g:Game) {
     const label=left?(left/10).toFixed(1)+'초':'방향 전환'
     if(node('turn').textContent!==label)node('turn').textContent=label
   }
-  const key=[g.beacon?.lower,g.phase,g.wave,g.gold,g.life,pad,kind,selling,selected?.level,boss?.id,
+  const fog=engine.fogClock(g)
+  const key=[fog?.active,g.beacon?.lower,g.phase,g.wave,g.gold,g.life,pad,kind,selling,selected?.level,boss?.id,
     !!g.enemies.length,g.light?.used,!!g.light?.left].join('/')
   if (key!==lastCommand){
     lastCommand=key
@@ -161,8 +162,13 @@ function refresh(g:Game) {
     stage.pads.forEach((_,i)=>{
       const t=g.towers.find(t=>t.pad===i)
       const charged=lit(g,i)?' 등대 조명':trial?.charged?.[current-1].includes(i)?' 번개 표식':''
-      app.querySelector('[data-do="pad:'+i+'"]')!.setAttribute('aria-label',(i+1)+'번 자리 '+(t?engine.TOWERS[t.kind].name+' '+t.level+'단계':'비어 있음')+charged)
+      const cover=fog&&t?.kind!=='bell'?(engine.sheltered(g,i)?' 종루 보호':' 안개에 노출'):''
+      app.querySelector('[data-do="pad:'+i+'"]')!.setAttribute('aria-label',(i+1)+'번 자리 '+(t?engine.TOWERS[t.kind].name+' '+t.level+'단계':'비어 있음')+charged+cover)
     })
+  }
+  if(fog){
+    const clock=node('fog-clock'),text=ui.weather(fog)
+    if(clock.textContent!==text)clock.textContent=text
   }
   if(boss&&node('boss'))node('boss').textContent=engine.ENEMIES[boss.kind].name+'  '+boss.hp+' / '+boss.maxHp+(boss.barrier?' · 방패 '+boss.barrier:'')
   if(boss&&node('countdown')){
@@ -422,7 +428,7 @@ function handle(action:string,arg:string) {
       else {pad=n;if(g.towers.some(t=>t.pad===n))kind=null}
       break
     case 'tower':
-      if(arg==='bell'&&!p.stars[0]){battleNote('캠페인 1-1에서 승리하면 종루가 열려요.');return}
+      if(arg==='bell'&&!db.canUseBell(p,g)){battleNote('캠페인 1-1에서 승리하면 종루가 열려요.');return}
       if(built)resetPick()
       kind=kind===arg?null:arg as TowerKind;break
     case 'deselect':resetPick();break
@@ -431,7 +437,7 @@ function handle(action:string,arg:string) {
     case 'sell':if(selling&&built&&engine.sell(g,pad)){
       resetPick();save();note='판매 완료 · 불씨 +'+engine.refund(built)
     }break
-    case 'build':if(kind&&(kind!=='bell'||p.stars[0])&&engine.build(g,pad,kind)){
+    case 'build':if(kind&&(kind!=='bell'||db.canUseBell(p,g))&&engine.build(g,pad,kind)){
       if(g.mode==='campaign'&&g.stage===1)p.tutorial=true
       cue('build',.4,1,12);resetPick();save()
     }break

@@ -1,7 +1,7 @@
 import { recordExpedition, validRecord, type ExpeditionRecord } from './expedition'
 import { ENEMIES, TOWERS } from './balance'
 import { ARENAS, nextLeg, recordLeg, validRelay, type Relay } from './relay'
-import { validTrials, recordTrial, type TrialBook } from './trials'
+import { trialOf, validTrials, recordTrial, type TrialBook } from './trials'
 import { validGame } from './engine'
 import type { EnemyKind, Game, Skin, TowerKind, Training } from './model'
 
@@ -50,6 +50,10 @@ export function newProfile(): Profile {
 
 export function today(date = new Date()): string {
   return new Date(date.getTime() + 9 * 3600000).toISOString().slice(0, 10)
+}
+
+export function canUseBell(p: Profile, g: Game) {
+  return p.stars[0] > 0 || !!trialOf(g)?.towers.includes('bell')
 }
 
 export function unlocked(p: Profile): number {
@@ -283,7 +287,7 @@ function validProfile(value: unknown): value is Profile {
     (p.game === null || (validGame(p.game) && p.game.mode !== 'expedition' && p.game.id !== p.lastRun &&
       (p.game.mode !== 'relay' || p.game.stage === ARENAS[nextLeg(p.relay)].id) &&
       (!p.game.light || p.stars[3] > 0) &&
-      (!p.game.built.includes('bell') || p.stars[0] > 0) &&
+      (!p.game.built.includes('bell') || canUseBell(p, p.game)) &&
       (p.game.mode !== 'campaign' || p.game.stage <= unlocked(p))))
 }
 

@@ -76,6 +76,10 @@ try{
     await check('volt');await shot('volt-'+width)
     await tap('trials:9','book:volt')
     assert.match(await page.locator('.folio').innerText(),/번개탑/)
+    await tap('book:bell','trials:10')
+    await check('fog');await shot('fog-'+width)
+    await tap('book:bell')
+    assert.match(await page.locator('.folio').innerText(),/종루 시련/)
     if(width===320||width===568){
       for(const k of Object.keys(TOWERS)){
         await page.locator('.gallery [data-do="book:'+k+'"]').tap();taps++

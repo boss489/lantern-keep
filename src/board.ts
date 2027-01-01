@@ -2,8 +2,8 @@ import { GUARD_DELAY } from './balance'
 import { laneColors } from './scouting'
 import { lit } from './expedition'
 import { drawEnemy, drawKeep, drawTower } from './art'
-import { trialOf } from './trials'
-import { beamWidth, inBeam, linksTo, ENEMIES, range, waveIndex, ROAR_RADIUS, type roarForecast, STAGES, TOWERS } from './engine'
+import { FOG_PENALTY, trialOf } from './trials'
+import { beamWidth, bellCovers, fogClock, sheltered, inBeam, linksTo, ENEMIES, range, waveIndex, ROAR_RADIUS, type roarForecast, STAGES, TOWERS } from './engine'
 import { disk, glow, ground, type Ctx } from './landscape'
 import type { Effect, Game, Point, Skin, Stage, TowerKind } from './model'
 
@@ -233,6 +233,20 @@ export class Board {
     const ghost=pt&&!focused&&blueprint&&!(blueprint==='prism'&&prism)?
       {kind:blueprint,pad:selected,level:1,spent:TOWERS[blueprint].cost,cd:0,shots:0}:null
     const selection=focused||ghost
+    const fog=fogClock(g)
+    if(fog?.active){
+      // Keep the mist behind range highlights, enemies and towers.
+      c.fillStyle='#bddaff42'
+      c.fillRect(0,0,360,450)
+      for(let i=0;i<6;i++){
+        const x=180+105*Math.sin(i*4+t*.4),y=45+i*73
+        const haze=c.createLinearGradient(0,y-42,0,y+42)
+        haze.addColorStop(0,'#ddfaff00')
+        haze.addColorStop(.5,'#ddfaff67')
+        haze.addColorStop(1,'#ddfaff00')
+        disk(c,x,y,225,haze,42)
+      }
+    }
     if (selection){
       const k=selection.kind
       const r=range(g,selection)
@@ -250,6 +264,12 @@ export class Board {
       }
       c.save();c.setLineDash([5,4]);c.lineDashOffset=-t*12
       ring(c,pt.x,pt.y,r,color[k]);c.restore()
+      if(fog&&k==='star'&&!sheltered(g,selected)){
+        // The gold circle is always the current firing range.
+        const other=r+(fog.active?FOG_PENALTY:-FOG_PENALTY)
+        ring(c,pt.x,pt.y,other,'#29416eaa',3)
+        ring(c,pt.x,pt.y,other,'#b9eeff',1.5)
+      }
     }
     if(roar){
       const {x,y}=roar.origin
@@ -273,8 +293,15 @@ export class Board {
     }
     const showLinks=selection?.kind==='prism'||blueprint==='star'||(g.phase==='ready'&&!prism?.shots)
     for(const [i,point] of s.pads.entries()){
-      const empty=!g.towers.some(tw=>tw.pad===i)
+      const tower=g.towers.find(tw=>tw.pad===i),empty=!tower
       pedestal(c,point,selected===i,guide&&i===1,t,empty)
+      if(fog&&tower?.kind!=='bell'&&!(ghost?.kind==='bell'&&selected===i)){
+        const preview=ghost?.kind==='bell'&&bellCovers(g,ghost,i)
+        if(sheltered(g,i)||preview){
+          ring(c,point.x,point.y,21,'#143e42',5)
+          ring(c,point.x,point.y,21,color.bell,3)
+        }
+      }
       if(source&&empty&&i!==source.pad&&showLinks&&linksTo(g,source,i)){
         ring(c,point.x,point.y,20,color.prism)
       }
@@ -292,6 +319,11 @@ export class Board {
       const active=g.effects.find(e=>e.from&&e.from.x===x&&e.age<.15&&e.kind===tw.kind)
       const height=active?51:48
       drawTower(c,tw.kind,x,y-10,height,tw.level,t,skin)
+      if(fog?.active&&tw.kind==='star'&&!sheltered(g,tw.pad)){
+        disk(c,x+16,y-22,10,'#192e57')
+        ring(c,x+16,y-22,10,'#b9eeff',1.5)
+        label(c,x+16,y-16,'↓','#d0f5ff',17)
+      }
       for(let i=0;i<tw.level;i++){
         const dx=x+8*(i-(tw.level-1)/2)
         disk(c,dx,y+13,4,'#2e2440');disk(c,dx,y+13,2.5,'#ffe280')

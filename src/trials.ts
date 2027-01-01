@@ -12,10 +12,14 @@ interface Trial extends Stage {
   charged?: number[][]
   needsFrost?: boolean
   escort?: boolean
+  fog?: boolean
   group: number
   gap: number
   health: number
 }
+
+export const FOG_SECONDS = 4
+export const FOG_PENALTY = 45
 
 // Each group arrives together, one enemy per route. Paths and pads stay in
 // campaign coordinates so the board and the engine use the same geometry.
@@ -55,6 +59,12 @@ export const TRIALS: Trial[] = [
     escort: true, rule: `${GUARD_DELAY}초 뒤 방패`, group: 2, gap: .62, health: 1.5,
     tip: '길 입구에 서리탑을 세워 파수꾼의 숫자가 사라지기 전에 맞히세요. 이미 생긴 방패는 번개로 깨세요.',
     waves: ['gppp pppm gppp pppm', 'gppm ppmp ppgp pmpp mpgp pmpp', 'gppm pgmp gppm pgmp gppm pgmp gppm pgmp'].map(parseWave),
+  },
+  {
+    ...STAGES[9], name: '안개 속 종소리', towers: ['bell', 'star'], gold: 295, par: 456,
+    fog: true, rule: '안개 속 사거리 −' + FOG_PENALTY, group: 2, gap: .86, health: 1.7,
+    tip: `안개가 ${FOG_SECONDS}초마다 끼고 걷혀요. 두 길이 만나는 곳에 종루를 세우세요. 초록 테두리가 있는 자리에서는 별빛탑의 사거리가 줄지 않아요.`,
+    waves: ['ddpp ddpp ddpp', 'ddss ddpp ssdd ppdd', 'ssdd ppdd ssdd ddss ppdd'].map(parseWave),
   },
 ]
 export const trialFor = (stage: number) => TRIALS.find(t => t.id === stage)

@@ -2,20 +2,20 @@ import { formation } from './expedition'
 import { threats, firstEncounter, scout, laneColors } from './scouting'
 import { expeditionIntel } from './expedition-ui'
 import type { Profile } from './profile'
-import { missions, trainCost, PRODUCTS, today } from './profile'
+import { canUseBell, missions, trainCost, PRODUCTS, today } from './profile'
 import { ARENAS, GIFTS, arenaFor, nextLeg, stageFor, totalCs, totalStars } from './relay'
 import { TRIALS, trialOf, medalNames, type TrialRecord } from './trials'
 import { icon, medal, stars } from './icons'
-import { btn, close, money, art, towerKeys, towerList, stageNo, dailyMap, battleLabel, perkButton, shortcuts } from './ui'
-import { TOWERS, ENEMIES, STAGES, PERKS, waveIndex, startingGold, arrivalPath, roarForecast } from './engine'
+import { btn, close, money, art, towerKeys, towerList, stageNo, dailyMap, battleLabel, perkButton, shortcuts, weather } from './ui'
+import { TOWERS, ENEMIES, STAGES, PERKS, waveIndex, startingGold, arrivalPath, fogClock, roarForecast } from './engine'
 import type { Game, EnemyKind, TowerKind, Training } from './model'
 
 export const panel=(title:string,body:string,back='close')=>
   `<div class="row heading"><h2>${title}</h2>${close(back)}</div>${body}`
-function towerInfo(k:TowerKind,p:Profile) {
+function towerInfo(k:TowerKind,p:Profile,g:Game) {
   const t=TOWERS[k]
   return `<article>${art(k,61,p.skin)}<div><strong>${t.name} · ${t.role}</strong>
-    ${k==='bell'&&!p.stars[0]?'<small>1-1에서 승리하면 열려요.</small>':''}
+    ${k==='bell'&&!canUseBell(p,g)?'<small>1-1에서 승리하면 열려요.</small>':''}
     <p>${t.description}</p>
     ${k==='prism'?'<p>강화할 때마다 광선 폭이 28→36→44칸으로 넓어져요. 별빛탑을 팔면 그 탑으로 향하던 광선이 사라져요.</p>':''}
     <small>공격 ${t.damage} · ${t.interval}초 · 사거리 ${t.range}</small></div></article>`
@@ -77,8 +77,9 @@ export function intel(g:Game,p:Profile,focus:TowerKind|null) {
   const towers=towerList(g).filter(k=>k!==focus)
   const wave=s.waves[i],arena=g.mode==='relay'?arenaFor(g.stage):undefined
   return panel('전투 정보',`
-    ${focus?'<small>선택한 탑 · 기본 1단계</small>'+towerInfo(focus,p):''}
+    ${focus?'<small>선택한 탑 · 기본 1단계</small>'+towerInfo(focus,p,g):''}
     ${routeChart(g)}
+    ${trial?.fog?'<p>별빛탑을 누르면 노란 점선으로 현재 사거리가 보여요. 하늘색 원은 날씨가 바뀐 뒤의 사거리예요. 아래 화살표가 뜨면 안개로 사거리가 줄어든 상태예요.</p>':''}
     ${g.beacon?expeditionIntel(g):trial?'':`<p class="tip">${arena?arena.rule+' · ':''}${s.tip}</p>`}
     ${trial?`<strong>${trial.rule} · 쓴 불씨 ${g.spent} / ${trial.par}</strong>
       ${medalGuide(trial.par)}<p>적 ${trial.group}마리씩 ${trial.gap}초 간격 · 체력 ${trial.health}배</p>`:''}
@@ -88,7 +89,7 @@ export function intel(g:Game,p:Profile,focus:TowerKind|null) {
     ${trial||g.beacon?'':`<h3>왕국 기술 · 시간등</h3>
     <p>${g.light?'전투 중에 탑 선택을 해제한 뒤 시간등을 누르세요. 웨이브마다 한 번, 그림자의 이동과 기술, 등장을 2초간 멈춰요. 탑은 계속 공격해요.':'캠페인 1-4에서 사슴왕을 물리치면 사용할 수 있어요.'}</p>`}
     <h3>받은 축복</h3><p>${g.perks.map(k=>PERKS[k].name).join(' · ')||(g.beacon?'보스전 전에 축복을 골라요.':'첫 웨이브를 막으면 축복을 고를 수 있어요.')}</p>
-    ${towers.length?'<h3>마법탑 기본 능력</h3>'+towers.map(k=>towerInfo(k,p)).join(''):''}
+    ${towers.length?'<h3>마법탑 기본 능력</h3>'+towers.map(k=>towerInfo(k,p,g)).join(''):''}
     ${trial||g.beacon?'':`<h3>별을 받는 조건</h3><p>생명이 가득 차면 3개, 절반 이상이면 2개, 남은 생명이 절반보다 적으면 1개를 받아요. 보스가 성에 닿으면 바로 패배해요.</p>`}`)
 }
 const foes=Object.keys(ENEMIES) as EnemyKind[]
@@ -99,7 +100,7 @@ function towerPage(p:Profile,k:TowerKind) {
   const record=trial&&p.trials?.[trial.id]
   const target=enemy[k]
   const note=k==='prism'?'광선 피해 30% 감소 · 별빛에 약해요.':k==='bell'?'포효에 함께 멈추지 않게 거리를 두세요.':threats[target].hint
-  const state=k==='bell'&&!p.stars[0]?'1-1 승리 후 개방':p.built.includes(k)?'건설 기록 있음':'아직 짓지 않은 탑'
+  const state=k==='bell'&&!p.stars[0]?'1-1 승리 전에는 종루 시련에서만 사용 가능':p.built.includes(k)?'건설 기록 있음':'아직 짓지 않은 탑'
   return `<div class="folio">
     <div class="portrait">${art(k,68,p.skin)}<div><small>${state}</small>
       <h2>${t.name} · ${t.role}</h2>${money('flame',t.cost)} 건설</div></div>
@@ -242,6 +243,7 @@ export function options(p:Profile,inGame:boolean) {
     <input id="file" type="file" accept=".json,application/json" hidden>`,inGame?'pause':'close')
 }
 export function pauseView(g:Game){
+  const fog=fogClock(g)
   const roar=roarForecast(g)
   const targets=roar?.towers.map(t=>(t.pad+1)+'번 '+TOWERS[t.kind].name).join(' · ')
   const advice=g.light?.left?'시간등이 켜진 동안 포효도 늦춰져요.':
@@ -249,6 +251,7 @@ export function pauseView(g:Game){
     '붉은 원 안의 탑은 1초간 멈춰요. 원 밖에 지으세요.'
   return `<div class="center"><small>${battleLabel(g)} ${stageFor(g).name}</small>
     <h2>일시정지</h2><p>웨이브 ${waveIndex(g)+1} · 처치 ${g.kills} · 생명 ${g.life}/${g.maxLife}</p>
+    ${fog?`<p class="tip">${weather(fog)}<small>종루가 지키는 별빛탑은 사거리가 줄지 않아요.</small></p>`:''}
     ${roar?`<p class="tip">포효까지 ${roar.seconds.toFixed(1)}초 · ${targets?'탑 '+roar.towers.length+'기 위험':'범위 안에 탑 없음'}
       ${targets?'<br>'+targets:''}<small>${advice}</small></p>`:''}
     ${btn('close',icon('play',16)+' 계속하기','primary wide')}

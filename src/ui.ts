@@ -1,11 +1,11 @@
 import { scout, threats, towerCue } from './scouting'
 import { drawEnemy, drawKeep, drawTower } from './art'
-import { STAGES, TOWERS, ENEMIES, PERKS, atTowerLimit, beamWidth, linksTo, damage, interval, range, upgradeCost, refund, waveIndex } from './engine'
-import { trialOf, medalRank, medalNames, TRIALS } from './trials'
+import { STAGES, TOWERS, ENEMIES, PERKS, atTowerLimit, bellCovers, sheltered, fogClock, beamWidth, linksTo, damage, interval, range, upgradeCost, refund, waveIndex } from './engine'
+import { FOG_PENALTY, trialOf, medalRank, medalNames, TRIALS } from './trials'
 import { CREW, formation, WATCHES } from './expedition'
 import { beacon, icon, medal, stars, type Icon } from './icons'
 import { markers } from './landscape'
-import { missions, unlocked, type Profile } from './profile'
+import { canUseBell, missions, unlocked, type Profile } from './profile'
 import { standardTowers } from './model'
 import type { EnemyKind, Game, TowerKind, Skin, Tower, Mode } from './model'
 import { ARENAS, arenaFor, nextLeg, stageFor } from './relay'
@@ -129,7 +129,7 @@ export function battle(g:Game,p:Profile) {
       <div id="details"></div>
       <div class="towers">
         ${towerList(g).map(k=>{
-          const info=TOWERS[k],locked=k==='bell'&&!p.stars[0]
+          const info=TOWERS[k],locked=k==='bell'&&!canUseBell(p,g)
           return btn('tower:'+k,`<span style="color:${color[k]}">${info.role}</span>${art(k,46,p.skin)}<b>${info.name}</b>
             ${locked?icon('lock',16):money('flame',info.cost)}`,locked?'unavailable':'',false,info.name+' '+info.role)
         }).join('')}
@@ -141,6 +141,10 @@ export function battle(g:Game,p:Profile) {
   </main>`
 }
 
+export function weather(fog:NonNullable<ReturnType<typeof fogClock>>) {
+  return (fog.active?'안개':'맑음')+' · '+fog.seconds.toFixed(1)+'초 뒤 '+(fog.active?'맑음':'안개')
+}
+
 export function trialMeter(g:Game,pad:number,kind:TowerKind|null,selling:boolean) {
   const trial=trialOf(g)!,rank=medalRank(g)
   const tower=g.towers.find(t=>t.pad===pad)
@@ -149,7 +153,7 @@ export function trialMeter(g:Game,pad:number,kind:TowerKind|null,selling:boolean
   const projected=g.spent!+price
   const warn=!selling&&rank===3&&projected>trial.par&&price<=g.gold
   const label=warn?(tower?'강화':'건설')+' 시 은메달':'승리 시 '+medalNames[rank]
-  return `<strong>${trial.rule}</strong>
+  return `${trial.fog?'<strong id="fog-clock"></strong>':'<strong>'+trial.rule+'</strong>'}
     <span>${medal(warn?2:rank)}${label}</span>
     <i><i style="width:${Math.min(100,100*g.spent!/trial.par)}%"></i></i>
     <small class="${warn?'warning':''}">${warn?'지출 예상 '+projected:'쓴 불씨 '+g.spent} / ${trial.par}</small>`
@@ -202,6 +206,12 @@ export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,sell
   } else if(info&&kind) {
     const sample={kind,level:1,pad,cd:0,shots:0,spent:info.cost}
     let cue=towerCue(kind,report)
+    if(trial?.fog&&pad>=0){
+      if(kind==='bell'){
+        const n=g.towers.filter(t=>t.kind==='star'&&bellCovers(g,sample,t.pad)).length
+        cue=n?'별빛탑 '+n+'기 보호':'안개 차단'
+      }else cue=sheltered(g,pad)?'종루 보호':'안개 시 −'+FOG_PENALTY
+    }
     if(pad>=0&&kind==='star'&&prism)cue=linksTo(g,prism,pad)?'광선 연결':'연결 불가'
     if(pad>=0&&kind==='prism'&&!full){
       const n=g.towers.filter(t=>linksTo(g,sample,t.pad)).length
@@ -218,6 +228,7 @@ export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,sell
       ready&&g.stage===1&&g.towers.length===1&&g.wave===0?'<b>탑을 더 세우거나 웨이브를 시작하세요.</b>':
       g.beacon&&!boss?`<b class="counter">${formation(g,waveIndex(g)).tip}</b>`:
       trial?.towers.includes('prism')?prism?beamHint(g,prism):'<b>광선탑과 별빛탑 사이에 길을 두세요.</b>':
+      trial?.fog?`<b>안개가 끼면 초록 테두리 밖의 별빛탑 사거리 −${FOG_PENALTY}</b>`:
       trial?.escort?ready?`<b>파수꾼 · ${report.lanes.flatMap((lane,i)=>lane.includes('guard')?[i+1]:[]).join('·')}번 길 입구를 서리로 지키세요.</b>`:
         `<b>${threats.guard.hint}</b>`:
       trial?.charged?`<b>번개 표식 · ${['윗길','교차로','아랫길'][waveIndex(g)]}의 탑이 더 강해요.</b>`:

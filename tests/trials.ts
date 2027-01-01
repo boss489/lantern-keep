@@ -3,6 +3,7 @@ import { enter } from './entry'
 import assert from 'node:assert/strict'
 import { chromium, type Browser } from 'playwright'
 import { SAVE_KEY, type Profile } from '../src/profile'
+import { fogClock } from '../src/engine'
 import { TRIALS, trialFor } from '../src/trials'
 import { emptyTraining, trialPlans } from './strategies'
 
@@ -30,7 +31,8 @@ async function play(browser:Browser, index:number) {
   }
   const reload=async(id:string)=>{
     const before=await read()
-    await page.reload()
+    const response=await page.reload()
+    if(process.env.OFFLINE==='1')assert.ok(response?.fromServiceWorker())
     await button(id).waitFor()
     assert.deepEqual({...await read(),revision:0},{...before,revision:0})
   }
@@ -62,6 +64,10 @@ async function play(browser:Browser, index:number) {
       assert.ok((await page.locator('.sheet').innerText()).includes(t.tip))
       await tap('close')
       if(!i&&!index){
+        if(t.fog){
+          // Try the lower road alone before defending the shared stairs.
+          await tap('pad:0');await tap('tower:bell');await tap('build')
+        }
         if(t.escort){
           // One frost tower downstream lets both guards cast before it can fire.
           await tap('pad:6');await tap('tower:frost');await tap('build')
@@ -78,7 +84,13 @@ async function play(browser:Browser, index:number) {
         assert.deepEqual({...retry,id:initial.id},initial)
         log('loss and free retry restored starting budget and cleared the field')
       }
-      if(!t.escort)await fast()
+      if(t.fog){
+        assert.match(await page.locator('#fog-clock').innerText(),/맑음 · 4.0초 뒤 안개/)
+        await tap('pad:3');await tap('tower:star')
+        assert.match(await page.locator('#details').innerText(),/안개 시 −45/)
+        await capture('exposed');await tap('deselect')
+      }
+      if(!t.escort&&!t.fog)await fast()
       for(const [w,orders] of plan.waves.entries()) {
         assert.equal(await page.locator('#wave').innerText(),'웨이브 '+(w+1)+'/3')
         if(t.charged) {
@@ -89,7 +101,16 @@ async function play(browser:Browser, index:number) {
         }
         for(const order of orders){
           if(typeof order==='number'){await tap('pad:'+order);await tap('upgrade')}
-          else{await tap('pad:'+order[0]);await tap('tower:'+order[1]);await tap('build')}
+          else{
+            await tap('pad:'+order[0]);await tap('tower:'+order[1])
+            if(t.fog&&order[1]==='bell')await capture('bell-preview')
+            await tap('build')
+          }
+        }
+        if(t.fog&&!w){
+          const covered=await page.locator('.pad[aria-label*="별빛탑"][aria-label*="종루 보호"]').count()
+          assert.equal(covered,2)
+          await capture('covered')
         }
         if(!index&&t.id===3&&w===2){
           await tap('pad:2')
@@ -129,16 +150,34 @@ async function play(browser:Browser, index:number) {
           await capture('escort-routes-'+w);await tap('close')
         }
         await tap('wave')
+        if(t.fog&&!w){
+          await tap('pad:'+(index?3:5))
+          const details=page.locator('#details')
+          assert.match(await details.innerText(),/사거리 103/)
+          await details.filter({hasText:'사거리 58'}).waitFor()
+          await capture('fog-range')
+          await tap('pad:'+(index?2:3))
+          assert.match(await details.innerText(),/사거리 103/)
+          await tap('deselect');await fast()
+        }
         if(t.escort&&!w){
           await page.waitForTimeout(index?1250:450)
           await capture(index?'escort-warning':'escort-block')
           await fast()
         }
         if(w===1){
-          await page.waitForTimeout(1500)
+          if(t.fog){
+            await page.waitForFunction(()=>/^안개 · [34]/.test(document.querySelector('#fog-clock')?.textContent??''))
+          }else await page.waitForTimeout(1500)
           await capture('battle-'+t.id)
-          if(t.id===5||t.id===6||t.escort){
+          if(t.id===5||t.id===6||t.escort||t.fog){
             await tap('pause');await reload('restart')
+            if(t.fog){
+              const run=(await read()).game!,clock=fogClock(run)!
+              assert.ok(clock.active)
+              assert.ok((await page.locator('.sheet').innerText()).includes('안개 · '+clock.seconds.toFixed(1)+'초 뒤 맑음'))
+              log('fog resumed at '+run.time.toFixed(2)+'s with '+clock.seconds+'s left')
+            }
             await capture('resume-'+t.id)
             if(index){
               const snapshot=await read()
@@ -165,7 +204,7 @@ async function play(browser:Browser, index:number) {
         if(w<2){
           const perk='perk:'+plan.perks[w]
           await button(perk).waitFor()
-          if(t.id===9&&!w){await reload(perk);await tap(perk);await fast()}
+          if((t.id===9||t.fog)&&!w){await reload(perk);await tap(perk);await fast()}
           else await tap(perk)
         }
       }
@@ -181,6 +220,7 @@ async function play(browser:Browser, index:number) {
       assert.deepEqual([p.stars,p.training,p.receipts,p.claimed,p.adDay,p.dailyDay,p.relay],
         [Array(12).fill(0),emptyTraining,[],[],'','',undefined])
       log(t.name+' '+JSON.stringify(r)+' coins='+p.coins+' gems='+p.gems+' kills='+p.stats.kills)
+      if(t.fog)assert.equal(r.bestSpent,index?421:456)
       if(t.escort){
         assert.ok(p.seen.includes('guard'))
         assert.equal(r.bestSpent,index?445:420)
@@ -191,7 +231,16 @@ async function play(browser:Browser, index:number) {
     assert.ok((await button('trials').innerText()).includes(plans.length+'/'+TRIALS.length))
     await tap('trials');await tap('trials:'+plans.at(-1)!.stage);await capture('records')
     if(index) {
+      const includesFog=plans.some(p=>trialFor(p.stage)?.fog)
       await page.setViewportSize({width:568,height:320})
+      if(includesFog){
+        await tap('trials:10');await capture('fog-landscape')
+        await tap('trial-start:10');await tap('pad:7');await tap('tower:bell');await tap('build')
+        await tap('wave');await page.locator('#fog-clock').filter({hasText:/^안개/}).waitFor()
+        await capture('fog-landscape-battle')
+        await tap('pause');await tap('leave');await tap('home')
+        await tap('challenge');await tap('trials')
+      }
       await tap('trials:9');await capture('landscape')
       await tap('trial-start:9');await tap('pad:0');await tap('tower:volt');await tap('build')
       await tap('wave');await page.waitForTimeout(1900);await capture('landscape-battle')
@@ -200,6 +249,13 @@ async function play(browser:Browser, index:number) {
       await tap('pause');await tap('leave');await tap('home')
       await reload('play')
       assert.equal((await read()).gems,plans.length*3)
+      if(includesFog){
+        await tap('book');await tap('enemies');await tap('enemies:eclipse');await tap('practice:12')
+        await tap('tower:bell')
+        assert.match(await page.locator('#details').innerText(),/캠페인 1-1/)
+        await capture('bell-locked')
+        await tap('pause');await tap('leave');await tap('home')
+      }
     }
     assert.deepEqual(errors,[])
     log('PASS native speed controls, '+plans.length*3+' waves, '+taps+' taps, 0 errors')

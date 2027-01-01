@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { build, choose, createGame, damage, sell, startWave, step, upgrade, validGame } from '../src/engine'
+import { build, choose, createGame, damage, fogClock, interval, range, sell, sheltered, startWave, step, upgrade, validGame } from '../src/engine'
 import { STAGES } from '../src/maps'
-import { finish, newProfile, ProfileStore } from '../src/profile'
+import { canUseBell, finish, newProfile, ProfileStore } from '../src/profile'
 import { stageFor } from '../src/relay'
 import { TRIALS, trialFor } from '../src/trials'
 import { emptyTraining, trialPlans, type TrialPlan } from './strategies'
@@ -230,5 +230,59 @@ test('마지막 한 틱 전에는 서리로 차단하고 발동한 순간부터�
     assert.equal(guard.hp, early ? guard.maxHp - 14 : guard.maxHp)
     assert.deepEqual(g.effects.filter(f => f.text).map(f => f.text), [early ? '차단' : '방패'])
     assert.ok(validGame(g))
+  }
+})
+
+test('4초에 안개가 끼는 순간 종루가 지키는 별빛탑만 먼 적을 쏘고 8초에 사거리가 돌아온다', () => {
+  const g = fresh(10)
+  assert.deepEqual(fogClock(g), { active: false, seconds: 4 })
+  startWave(g)
+  step(g, 3.98)
+  assert.ok(build(g, 2, 'star'))
+  assert.deepEqual(fogClock(g), { active: false, seconds: .1 })
+  const guarded = structuredClone(g)
+  assert.ok(build(guarded, 3, 'bell'))
+  // At 4s the leading runner on the short route is about 92 units from pad 2.
+  step(g, .02)
+  step(guarded, .02)
+  assert.deepEqual(fogClock(g), { active: true, seconds: 4 })
+  assert.deepEqual([range(g,g.towers[0]),g.towers[0].shots], [58,0])
+  assert.deepEqual([range(guarded,guarded.towers[0]),guarded.towers[0].shots], [103,1])
+  assert.equal(guarded.enemies[0].hp, g.enemies[0].hp - 20)
+  step(g, 3.98)
+  assert.deepEqual(fogClock(g), { active: true, seconds: .1 })
+  const copy = JSON.parse(JSON.stringify(g))
+  step(copy, .02)
+  step(g, .02)
+  assert.deepEqual(copy, g)
+  assert.deepEqual(fogClock(g), { active: false, seconds: 4 })
+  assert.equal(range(g,g.towers[0]), 103)
+})
+
+test('종루의 보호와 공속 지원은 강화·판매·복원 직후 같은 범위에 적용되고 캠페인 해금은 그대로다', () => {
+  const store=memory(), p=store.load()
+  const g=p.game=fresh(10)
+  assert.ok(canUseBell(p,g))
+  assert.ok(build(g,3,'bell') && build(g,5,'star'))
+  startWave(g)
+  step(g,4)
+  const star=g.towers[1]
+  // These pads are 115 units apart. Bell range grows from 112 to 119.
+  assert.deepEqual([sheltered(g,5),range(g,star),interval(g,star)], [false,58,.44])
+  assert.ok(upgrade(g,3))
+  assert.deepEqual([sheltered(g,5),range(g,star),interval(g,star)], [true,103,.44/1.35])
+  assert.ok(store.save(p))
+  const resumed=store.load().game!
+  assert.deepEqual(resumed,g)
+  assert.ok(sell(resumed,3))
+  assert.deepEqual([sheltered(resumed,5),range(resumed,star),interval(resumed,star)], [false,58,.44])
+  for(const mode of ['campaign','daily','free'] as const){
+    const regular=createGame(10,mode,emptyTraining,'regular','2027-01-02',0)
+    assert.ok(!canUseBell(p,regular))
+    assert.ok(build(regular,5,'star'))
+    startWave(regular)
+    step(regular,4)
+    assert.equal(fogClock(regular),undefined)
+    assert.equal(range(regular,regular.towers[0]),103)
   }
 })

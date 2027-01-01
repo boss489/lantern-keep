@@ -1,5 +1,5 @@
 import { CREW, HARBOR, START, STORM_HEALTH, WATCHES, expeditionChoices, formation, lit, supplies, validBeacon, validExpedition } from './expedition'
-import { trialFor, trialOf, medalRank } from './trials'
+import { FOG_PENALTY, FOG_SECONDS, trialFor, trialOf, medalRank } from './trials'
 import type { Effect, Enemy, EnemyKind, Game, Mode, Point, Tower, TowerKind, Training } from './model'
 import { ENEMIES, GUARD_DELAY, GUARD_RADIUS, PERKS, TOWERS } from './balance'
 import { STAGES } from './maps'
@@ -64,7 +64,24 @@ const controllable = (g: Game) => g.phase === 'ready' || g.phase === 'wave'
 const count = (g: Game, perk: string) => g.perks.filter(p => p === perk).length
 export const refund = (t: Tower) => Math.floor(t.spent * 0.7)
 export const upgradeCost = (t: Tower) => Math.round(TOWERS[t.kind].cost * (t.level === 1 ? 0.9 : 1.4))
-export const range = (g: Game, t: Tower) => TOWERS[t.kind].range + (t.level - 1) * 7 + count(g, 'reach') * 10
+// Battle time stops between waves. Round to simulation ticks so a save just
+// before the weather changes gives the same shot on the next frame.
+export function fogClock(g: Game) {
+  if (!trialOf(g)?.fog) return
+  const period = FOG_SECONDS / TICK
+  const ticks = Math.round(g.time / TICK) % (2 * period)
+  const remaining = period - ticks % period
+  return { active: ticks >= period, seconds: Math.ceil(remaining / (0.1 / TICK)) / 10 }
+}
+
+const fullRange = (g: Game, t: Tower) => TOWERS[t.kind].range + (t.level - 1) * 7 + count(g, 'reach') * 10
+export const bellCovers = (g: Game, bell: Tower, pad: number) =>
+  bell.kind === 'bell' && separation(center(g, bell), STAGES[g.stage - 1].pads[pad]) <= fullRange(g, bell)
+export const sheltered = (g: Game, pad: number) => g.towers.some(t => bellCovers(g, t, pad))
+export function range(g: Game, t: Tower) {
+  const reduced = t.kind === 'star' && fogClock(g)?.active && !sheltered(g, t.pad)
+  return fullRange(g, t) - (reduced ? FOG_PENALTY : 0)
+}
 export const damage = (g: Game, t: Tower) => Math.round(TOWERS[t.kind].damage * [0, 1, 1.85, 3.1][t.level]
   * (g.beacon && lit(g, t.pad) ? 1.5 : 1)
   * (trialOf(g)?.charged?.[waveIndex(g)].includes(t.pad) ? 2 : 1)
@@ -309,7 +326,7 @@ function hit(g: Game, t: Tower, e: Enemy, base: number) {
 export function interval(g: Game, t: Tower) {
   let aura = 0
   for (const bell of g.towers) {
-    if (bell.kind === 'bell' && bell !== t && separation(center(g, t), center(g, bell)) <= range(g, bell)) {
+    if (bell !== t && bellCovers(g, bell, t.pad)) {
       aura = Math.max(aura, (15 + bell.level * 10) / 100)
     }
   }
