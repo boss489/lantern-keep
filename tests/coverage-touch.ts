@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { enter } from './entry'
 import { SAVE_KEY, type Profile } from '../src/profile'
+import { ENEMIES, nextTarget } from '../src/engine'
 const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})
 const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:320,height:568},locale:'ko-KR',timezoneId:'Asia/Seoul',reducedMotion:'reduce'})
 page.setDefaultTimeout(20000)
@@ -33,6 +34,40 @@ try{
   assert.deepEqual(await load(),profile)
   await tap('close','pause','leave','home')
   assert.equal((await load()).game,null)
+
+  // Let kills fund an upgrade while the tower stays selected. The target
+  // changes before the price is reached, without replacing the stats line.
+  await tap('quick:trials','trials:7','trial-start:7')
+  for(const [pad,kind] of [[3,'star'],[4,'star'],[2,'bloom']]){
+    await tap('pad:'+pad,'tower:'+kind,'build')
+  }
+  await tap('pad:3','focus','deselect','speed','wave','pad:3')
+  assert.equal(await button('speed').innerText(),'2×')
+  assert.ok(await button('upgrade').isDisabled())
+  const stats=await page.locator('#details b').elementHandle()
+  await page.locator('[data-do="upgrade"]:enabled').waitFor()
+  await tap('pause')
+  const live=(await load()).game!
+  assert.ok(live.gold>=63 && live.enemies.length>0)
+  assert.equal(await page.locator('#gold').innerText(),String(live.gold))
+  assert.ok(await stats.evaluate(el=>el.isConnected))
+  const target=nextTarget(live,live.towers[0])
+  assert.ok(target)
+  assert.equal(await page.locator('.range-info').innerText(),'다음 표적 · '+ENEMIES[target.kind].name)
+  await tap('close','upgrade')
+  const upgraded=(await load()).game!
+  assert.equal(upgraded.towers[0].level,2)
+  await page.waitForFunction(balance=>Number(document.getElementById('gold')!.textContent)>balance,upgraded.gold)
+  const status=page.locator('#details [role="status"]')
+  assert.equal(await status.innerText(),'강화 완료 · 2단계')
+  await page.screenshot({path:dir+'/upgrade-after-kill.png'})
+  await status.waitFor({state:'hidden',timeout:4000})
+  await tap('pad:0','tower:star')
+  assert.ok(await button('build').isDisabled())
+  await page.locator('[data-do="build"]:enabled').waitFor()
+  assert.ok(Number(await page.locator('#gold').innerText())>=70)
+  assert.ok(!await button('tower:star').evaluate(el=>el.classList.contains('expensive')))
+  assert.equal((await load()).game!.spent,298)
   assert.deepEqual(errors,[])
-  console.log('PASS direct reach, actual next target, normal-clock touch, saved checkpoint and reload, '+taps+' taps, zero errors')
+  console.log('PASS direct reach, live target, checkpoint reload, upgrade status across kills and build affordability, '+taps+' taps, zero errors')
 }finally{await browser.close()}

@@ -46,6 +46,11 @@ async function play(browser:Browser, index:number) {
       const t=trialFor(plan.stage)!
       await tap('trials:'+t.id)
       const start='trial-start:'+t.id
+      // During the sheet's entrance translation Chromium can report a
+      // 44px button as 43.99997px. Measure the settled hit area at full precision.
+      await page.locator('.sheet').evaluate(async sheet=>{
+        await Promise.all(sheet.getAnimations().map(animation=>animation.finished))
+      })
       assert.ok(await button(start).evaluate(el=>{
         const r=el.getBoundingClientRect()
         return r.height>=44&&r.bottom<=innerHeight-12&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))

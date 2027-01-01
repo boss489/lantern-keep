@@ -1,7 +1,7 @@
 import { placementReach } from './coverage'
 import { laneColors, reviewLoss, scout, threats, towerCue } from './scouting'
 import { drawEnemy, drawKeep, drawTower } from './art'
-import { STAGES, TOWERS, ENEMIES, PERKS, atTowerLimit, bellCovers, sheltered, fogClock, beamWidth, linksTo, damage, interval, nextTarget, minimumRange, range, upgradeCost, refund, waveIndex } from './engine'
+import { STAGES, TOWERS, ENEMIES, PERKS, atTowerLimit, bellCovers, sheltered, fogClock, beamWidth, linksTo, damage, interval, minimumRange, range, upgradeCost, refund, waveIndex } from './engine'
 import { BLIND_RADIUS, FOG_PENALTY, trialOf, medalRank, medalNames, TRIALS } from './trials'
 import { CREW, formation, WATCHES } from './expedition'
 import { beacon, icon, medal, stars, type Icon } from './icons'
@@ -149,11 +149,13 @@ export function weather(fog:NonNullable<ReturnType<typeof fogClock>>) {
   return (fog.active?'안개':'맑음')+' · '+fog.seconds.toFixed(1)+'초 뒤 '+(fog.active?'맑음':'안개')
 }
 
-export function trialMeter(g:Game,pad:number,kind:TowerKind|null,selling:boolean) {
+export function selectionPrice(g:Game,tower:Tower|undefined,kind:TowerKind|null) {
+  if(tower)return tower.level<3&&!trialOf(g)?.noUpgrade?upgradeCost(tower):0
+  return kind&&!atTowerLimit(g,kind)?TOWERS[kind].cost:0
+}
+
+export function trialMeter(g:Game,tower:Tower|undefined,price:number,selling:boolean) {
   const trial=trialOf(g)!,rank=medalRank(g)
-  const tower=g.towers.find(t=>t.pad===pad)
-  const price=tower&&!trial.noUpgrade&&tower.level<3?upgradeCost(tower):
-    kind&&!atTowerLimit(g,kind)?TOWERS[kind].cost:0
   const projected=g.spent!+price
   const warn=!selling&&rank===3&&projected>trial.par&&price<=g.gold
   const label=warn?(tower?'강화':'건설')+' 시 은메달':'승리 시 '+medalNames[rank]
@@ -204,8 +206,7 @@ function reachLine(g: Game, t: Tower, proposed: boolean) {
 
 function targetLine(g: Game, t: Tower) {
   if(g.phase!=='wave'||['prism','bell'].includes(t.kind))return ''
-  const target=nextTarget(g,t)
-  return '<small class="range-info">다음 표적 · '+(target?ENEMIES[target.kind].name:'사거리 내 없음')+'</small>'
+  return '<small class="range-info" id="target"></small>'
 }
 
 export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,selling:boolean){

@@ -475,5 +475,6 @@ export class Board {
       const {x,y}=s.pads[1]
       label(c,x,y-28+Math.sin(t*4)*3,'여기부터 ▼','#fff3a6',14)
     }
+    return next
   }
 }

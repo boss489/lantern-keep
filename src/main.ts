@@ -130,7 +130,13 @@ function paint(g:Game){
     '포효 '+roar.seconds.toFixed(1)+'초'+(pad===-1?'':roar.pads[pad]?' · 범위 안':' · 범위 밖'):
     roar.towers.length?'포효 위험 · 탑 '+roar.towers.length+'기':'포효 범위에 탑 없음'
   if(warning.textContent!==text)warning.textContent=text
-  board?.paint(g,p.skin,p.settings.motion&&!reducedMotion.matches?anim:0,pad,kind,trainingHint(g),roar)
+  // Use the very enemy that received the ring, even at a crowded crossing.
+  const next=board?.paint(g,p.skin,p.settings.motion&&!reducedMotion.matches?anim:0,pad,kind,trainingHint(g),roar)
+  const target=node('target')
+  if(target){
+    const label='다음 표적 · '+(next?engine.ENEMIES[next.kind].name:'사거리 내 없음')
+    if(target.textContent!==label)target.textContent=label
+  }
 }
 function refresh(g:Game) {
   const selected=g.towers.find(t=>t.pad===pad)
@@ -151,15 +157,30 @@ function refresh(g:Game) {
     if(node('turn').textContent!==label)node('turn').textContent=label
   }
   const fog=engine.fogClock(g)
-  const key=[fog?.active,g.beacon?.lower,g.phase,g.wave,g.gold,g.life,pad,kind,selling,selected?.level,selected?.focus,selected&&g.phase==='wave'?engine.nextTarget(g,selected)?.id:undefined,boss?.id,
-    !!g.enemies.length,g.light?.used,!!g.light?.left].join('/')
+  // Kills update the balance immediately. Only crossing the selected price
+  // changes the command buttons or the projected medal.
+  const gold=node('gold')
+  if(gold.textContent!==String(g.gold)){
+    gold.textContent=String(g.gold)
+    for(const k of ui.towerList(g)){
+      const button=app.querySelector('[data-do="tower:'+k+'"]')!
+      button.classList.toggle('expensive',engine.TOWERS[k].cost>g.gold)
+    }
+  }
+  const price=ui.selectionPrice(g,selected,kind)
+  const key=[fog?.active,g.beacon?.lower,g.phase,g.wave,g.gold>=price,g.life,pad,kind,selling,selected?.level,selected?.focus,boss?.id,
+    g.light&&!!g.enemies.length,g.light?.used,!!g.light?.left].join('/')
   if (key!==lastCommand){
     lastCommand=key
     node('life').textContent=g.life+'/'+g.maxLife
-    node('gold').textContent=String(g.gold)
     node('wave').textContent='웨이브 '+current+'/'+stage.waves.length
     const controls=ui.command(g,pad,kind,trainingHint(g),selling)
-    node('details').innerHTML=controls.detail
+    // Preserve the two-second upgrade/sale status across unrelated HUD updates.
+    const details=node('details')
+    if(details.dataset.last!==controls.detail){
+      details.innerHTML=controls.detail
+      details.dataset.last=controls.detail
+    }
     const focus=selected?.kind||kind
     if(g.beacon){
       const watch=formation(g,current-1)
@@ -172,13 +193,12 @@ function refresh(g:Game) {
       ui.illustrate(node('command'))
     }
     const trial=trialOf(g)
-    if(trial)node('trial-meter').innerHTML=ui.trialMeter(g,pad,kind,selling)
+    if(trial)node('trial-meter').innerHTML=ui.trialMeter(g,selected,price,selling)
     for(const k of ui.towerList(g)) {
       const button=app.querySelector<HTMLElement>('[data-do="tower:'+k+'"]')!
       button.classList.toggle('chosen',kind===k)
       button.classList.toggle('inspected',selected?.kind===k)
       button.setAttribute('aria-pressed',String(kind===k))
-      button.classList.toggle('expensive',engine.TOWERS[k].cost>g.gold)
     }
     stage.pads.forEach((_,i)=>{
       const t=g.towers.find(t=>t.pad===i)
