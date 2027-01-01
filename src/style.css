@@ -551,3 +551,9 @@ div.frontier{flex-direction:column;justify-content:center}
   .sheet:has(.library){grid-template-columns:274px 1fr}
   .gallery{gap:2px}
 }
+
+button.mastery-frontier>span{display:grid;gap:2px;text-align:center;line-height:1.25}
+.mastery-frontier small{font-size:11px;color:#d5e9eb}
+.mastery-result,.best-record{color:#ffdc83;font-size:13px}
+.mastery-result{margin:7px 0 9px;font-weight:700}
+.best-record{display:block;margin:0 0 5px}

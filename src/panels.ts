@@ -2,7 +2,7 @@ import { formation } from './expedition'
 import { threats, firstEncounter, scout, laneColors } from './scouting'
 import { expeditionIntel } from './expedition-ui'
 import type { Profile } from './profile'
-import { canUseBell, missions, trainCost, PRODUCTS, today } from './profile'
+import { canUseBell, campaignGoal, missions, trainCost, PRODUCTS, today } from './profile'
 import { ARENAS, GIFTS, arenaFor, nextLeg, stageFor, totalCs, totalStars } from './relay'
 import { TRIALS, trialOf, medalNames, type TrialRecord } from './trials'
 import { icon, medal, stars } from './icons'
@@ -165,8 +165,10 @@ export function training(p:Profile) {
     ${btn('missions',icon('trophy')+' 업적 보상 확인','secondary wide')}`)
 }
 export function awards(p:Profile) {
+  const goal=campaignGoal(p)
   return panel('업적과 임무',`<div class="row center">${money('coin',p.coins)}${money('gem',p.gems)}</div>
     <p>승리 ${p.stats.wins}회 · 처치 ${p.stats.kills}마리 · 보스 ${p.stats.bosses}마리</p>
+    ${goal.kind==='perfect'?btn('frontier',icon('star')+` 완벽 방어 ${goal.perfect}/12 · 다음 ${stageNo(goal.stage)}`,'secondary wide'):goal.kind==='complete'?'<p class="mastery-result center">완벽 방어 12/12 · 별 36개 달성!</p>':''}
     ${missions(p).map(m=>`<article><div><strong>${m.name}</strong>
       <div class="progress"><i style="width:${100*m.progress/m.goal}%"></i></div>
       <small>${m.progress}/${m.goal}　${money('coin',m.coins)} ${money('gem',m.gems)}</small></div>

@@ -22,6 +22,9 @@ export interface Profile {
   skins: Skin[]
   receipts: { orderId: string; sku: string }[]
   claimed: string[]
+  // Separate optional list: a v1 client from before mastery will preserve the
+  // unknown property while still accepting its original claimed ID list.
+  masteryClaimed?: number[]
   game: Game | null
   // Separate slot so pre-expedition v1 clients can read and update the same
   // profile, even while this run is in progress.
@@ -59,6 +62,18 @@ export function canUseBell(p: Profile, g: Game) {
 export function unlocked(p: Profile): number {
   const next = p.stars.indexOf(0)
   return next < 0 ? p.stars.length : next + 1
+}
+
+// A campaign remains sequential until all twelve stages are cleared. After
+// that, point to the earliest imperfect stage, without unlocking anything.
+export function campaignGoal(p: Profile) {
+  const cleared = p.stars.filter(Boolean).length
+  const perfect = p.stars.filter(n => n === 3).length
+  const stars = p.stars.reduce((a,b)=>a+b,0)
+  const missing = p.stars.findIndex(n=>n<3)
+  const kind = cleared < p.stars.length ? 'advance' : missing >= 0 ? 'perfect' : 'complete'
+  const stage = kind === 'advance' ? unlocked(p) : kind === 'perfect' ? missing + 1 : p.stars.length
+  return { kind, stage, perfect, stars } as const
 }
 
 export function trainCost(level: number) {
@@ -150,8 +165,9 @@ export function finish(p: Profile, g: Game) {
 export function missions(p: Profile) {
   const stages = p.stars.filter(Boolean).length
   const stars = p.stars.reduce((a, b) => a + b, 0)
-  function item(id: string, name: string, progress: number, goal: number, coins: number, gems: number) {
-    return { id, name, progress: Math.min(progress, goal), goal, coins, gems, claimed: p.claimed.includes(id) }
+  function item(id: string, name: string, progress: number, goal: number, coins: number, gems: number, mastery?: number) {
+    return { id, name, progress: Math.min(progress, goal), goal, coins, gems, mastery,
+      claimed: mastery ? !!p.masteryClaimed?.includes(mastery) : p.claimed.includes(id) }
   }
   return [
     item('welcome', '첫 승리 거두기', p.stats.wins, 1, 40, 3),
@@ -162,6 +178,9 @@ export function missions(p: Profile) {
     item('chapter2', '두 번째 장 완주하기', stages, 8, 80, 5),
     item('guardian', '모든 장 완주하기', stages, 12, 100, 8),
     item('stars', '캠페인 별 36개 모으기', stars, 36, 100, 8),
+    item('perfect1', '반딧숲 · 4개 지도 별 3개', p.stars.slice(0,4).filter(v=>v===3).length, 4, 40, 2, 1),
+    item('perfect2', '유리 해안 · 4개 지도 별 3개', p.stars.slice(4,8).filter(v=>v===3).length, 4, 50, 3, 2),
+    item('perfect3', '그믐 산맥 · 4개 지도 별 3개', p.stars.slice(8,12).filter(v=>v===3).length, 4, 60, 4, 3),
     item('bestiary', '그림자 10종 만나기', p.seen.length, 10, 50, 3),
     item('daily', '일일 도전 3일 성공하기', p.stats.daily, 3, 70, 6),
   ]
@@ -170,7 +189,8 @@ export function missions(p: Profile) {
 export function claim(p: Profile, id: string) {
   const m = missions(p).find(m => m.id === id)
   if (!m || m.claimed || m.progress < m.goal) return false
-  p.claimed.push(m.id)
+  if(m.mastery)(p.masteryClaimed ??= []).push(m.mastery)
+  else p.claimed.push(m.id)
   p.coins += m.coins
   p.gems += m.gems
   return true
@@ -277,7 +297,10 @@ function validProfile(value: unknown): value is Profile {
     [sound, motion, vibration].every(b => typeof b === 'boolean') &&
     (music === undefined || typeof music === 'boolean') &&
     [wins, losses, kills, bosses, upgrades, daily].every(n => count(n)) &&
-    unique(p.claimed, missions(p).map(x => x.id)) &&
+    unique(p.claimed, missions(p).filter(x=>!x.mastery).map(x => x.id)) &&
+    (p.masteryClaimed === undefined || (Array.isArray(p.masteryClaimed) &&
+      new Set(p.masteryClaimed).size === p.masteryClaimed.length &&
+      p.masteryClaimed.every(n=>[1,2,3].includes(n)&&p.stars.slice((n-1)*4,n*4).every(v=>v===3)))) &&
     (p.expedition === undefined || validRecord(p.expedition)) &&
     (p.voyage === undefined || (p.voyage && typeof p.voyage.docked === 'boolean' &&
       validGame(p.voyage.game) && p.voyage.game.mode === 'expedition' &&

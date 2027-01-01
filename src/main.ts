@@ -17,7 +17,7 @@ const node=(id:string)=>document.getElementById(id)!
 const app=node('app'), overlay=node('overlay'), toast=node('toast')
 const store=new db.ProfileStore()
 let p=store.load(), game:Game|null=null, board:Board|null=null
-let stage=db.unlocked(p), pad=-1, kind:TowerKind|null=null, speed=1, selling=false
+let stage=db.campaignGoal(p).stage, pad=-1, kind:TowerKind|null=null, speed=1, selling=false
 let modal='', sku='', fileText='', lastCommand='', toastTimer=0, stale=false
 const fired = new WeakMap<Game['towers'][number], number>()
 let nextShot = 0
@@ -179,6 +179,7 @@ function refresh(g:Game) {
   node('bar').style.width=(g.phase==='ready'?0:100*g.spawned/stage.waves[current-1].length)+'%'
 }
 function finish(g:Game) {
+  const previousBest=p.stars[g.stage-1]
   const prize=db.finish(p,g)
   if(!prize){conflict();return}
   save()
@@ -186,7 +187,7 @@ function finish(g:Game) {
   cue(g.stars?'bell':'wave',.36,g.stars?1.18:.68,45,'signal')
   dialog('result',g.beacon?expeditionResult(g,p,prize):
     g.mode==='trial'?panels.trialResult(g,p,prize):
-    g.mode==='relay'?panels.relayResult(g,p,prize.coins):ui.result(g,prize))
+    g.mode==='relay'?panels.relayResult(g,p,prize.coins):ui.result(g,prize,p,previousBest))
 }
 function launch(g:Game,resume=false){
   if(stale)return
@@ -299,7 +300,7 @@ function handle(action:string,arg:string) {
       map(Math.max(first,Math.min(db.unlocked(p),ch*4)));return
     }
     case 'stage':map(n);return
-    case 'frontier':map(db.unlocked(p));return
+    case 'frontier':map(db.campaignGoal(p).stage);return
     case 'quick':challengeBack='close';handle(arg,'');return
     case 'practice':case 'free':start(n,'free');return
     case 'play': start(stage);return
@@ -334,6 +335,7 @@ function handle(action:string,arg:string) {
       acted(db.train(p,arg as keyof Training),'왕국이 한 단계 성장했어요.')
       if(!stale){map();dialog('train',panels.training(p))}return
     case 'missions':awards();return
+    case 'campaign-awards':map(db.campaignGoal(p).stage);awards();return
     case 'claim':
       acted(db.claim(p,arg),'업적 보상을 받았어요.')
       if(!stale){
@@ -407,7 +409,7 @@ function handle(action:string,arg:string) {
       break
     case 'pause':pause();return
     case 'intel':dialog(modal==='pause'?'paused-intel':'intel',panels.intel(g,p,built?.kind||kind));return
-    case 'next':start(g.stage+1);return
+    case 'next':start(db.campaignGoal(p).stage);return
     case 'restart':case 'leave':
       dialog('confirm',panels.confirmBox(action==='restart'?'다시 도전할까요?':'지도로 나갈까요?',g.beacon?
         '첫 웨이브부터 다시 시작해요. 달성한 기록과 받은 보석은 남아요.':g.mode==='relay'?
@@ -418,7 +420,7 @@ function handle(action:string,arg:string) {
       return
     case 'home':
       if(p.game){p.game=null;save()}
-      map(g.mode==='campaign'&&g.phase==='won'?Math.min(g.stage+1,12):stage);return
+      map(g.mode==='campaign'&&g.phase==='won'?db.campaignGoal(p).stage:stage);return
     case 'speed':speed=speed%3+1;app.querySelector('.speed')!.textContent=speed+'×';return
     case 'light':
       if(engine.ignite(g)){cue('bell',.31,.79,18);save()}
@@ -484,7 +486,7 @@ function init(){
   prefs()
   const current=db.activeGame(p)
   if(current)launch(current,true)
-  else map(db.unlocked(p))
+  else map(db.campaignGoal(p).stage)
   if(store.status==='recovered')notify('백업에서 저장 기록을 복구했어요.')
   if(store.status==='corrupt')notify('저장 기록을 읽을 수 없어요. 설정에서 백업 파일을 복원하세요.')
   if(store.status==='unavailable')notify('자동 저장이 막혀 있어요. 설정에서 파일로 백업하세요.')

@@ -3,7 +3,7 @@ import { run } from './strategies'
 import assert from 'node:assert/strict'
 import { build, createGame, startWave, step } from '../src/engine'
 import {
-  ProfileStore, SAVE_KEY, MIRROR_KEY, newProfile, unlocked, train, trainCost, finish, missions, claim,
+  ProfileStore, SAVE_KEY, MIRROR_KEY, newProfile, unlocked, campaignGoal, train, trainCost, finish, missions, claim,
   PRODUCTS, equip, buy, mockPurchase, restore, today, mockAd,
 } from '../src/profile'
 import type { Profile } from '../src/profile'
@@ -358,3 +358,51 @@ for (const strategy of ['star', 'volt'] as const) {
     assert.deepEqual(store.load(), p)
   })
 }
+
+test('완주까지 순서 유지, 완주 뒤 가장 앞선 미완벽 지도 안내와 최고기록 갱신', () => {
+  const p=newProfile()
+  assert.deepEqual(campaignGoal(p),{kind:'advance',stage:1,perfect:0,stars:0})
+  p.stars=[2,3,1,0,0,0,0,0,0,0,0,0]
+  assert.deepEqual(campaignGoal(p),{kind:'advance',stage:4,perfect:1,stars:6})
+  p.stars=[2,3,3,3,3,1,3,3,3,3,3,3]
+  assert.deepEqual(campaignGoal(p),{kind:'perfect',stage:1,perfect:10,stars:33})
+  const before=structuredClone(p)
+  assert.ok(finish(p,won(start(p,1,'free'),3)))
+  assert.deepEqual(p.stars,before.stars)
+  const lost=start(p,1)
+  lost.phase='lost';lost.life=0
+  assert.equal(finish(p,lost)?.coins,0)
+  assert.deepEqual(p.stars,before.stars)
+  assert.equal(finish(p,won(start(p,1),1))?.coins,20)
+  assert.equal(campaignGoal(p).stage,1)
+  assert.equal(finish(p,won(start(p,1),3))?.coins,30)
+  assert.deepEqual(campaignGoal(p),{kind:'perfect',stage:6,perfect:11,stars:34})
+  assert.equal(finish(p,won(start(p,6),3))?.coins,40)
+  assert.deepEqual(campaignGoal(p),{kind:'complete',stage:12,perfect:12,stars:36})
+})
+
+test('지역 완벽 방어 보상은 각 지역 4개 지도 별 3개 조건, 기존 버전1 기록은 소급 가능',()=>{
+  const store=new ProfileStore(new Memory())
+  const legacy=store.load()
+  legacy.stars=[2,3,3,3,3,3,3,3,3,3,3,3]
+  legacy.claimed=['welcome','chapter1'];legacy.coins=100;legacy.gems=20
+  assert.ok(store.save(legacy))
+  const p=store.import(legacy,store.export(legacy))!
+  assert.deepEqual(p.stars,legacy.stars);assert.equal(p.masteryClaimed,undefined)
+  assert.equal(claim(p,'perfect1'),false)
+  assert.ok(claim(p,'perfect2'));assert.ok(claim(p,'perfect3'))
+  assert.deepEqual([p.coins,p.gems,p.masteryClaimed],[210,27,[2,3]])
+  assert.deepEqual(p.claimed,legacy.claimed)
+  finish(p,won(start(p,1),3))
+  assert.ok(claim(p,'perfect1'));assert.ok(!claim(p,'perfect1'))
+  assert.deepEqual([p.coins,p.gems,p.masteryClaimed],[280,29,[2,3,1]])
+  assert.ok(store.save(p))
+  const restored=store.load()
+  assert.ok(!claim(restored,'perfect2'));assert.ok(!claim(restored,'perfect3'))
+  assert.ok(claim(restored,'stars'));assert.deepEqual([restored.coins,restored.gems],[380,37])
+  assert.deepEqual(restored.claimed,['welcome','chapter1','stars'])
+  for(const masteryClaimed of [[1,1],[0],[4],['1'],null]){
+    assert.equal(store.import(p,store.export({...restored,masteryClaimed} as Profile)),null)
+  }
+  assert.equal(store.import(p,store.export({...restored,stars:legacy.stars})),null)
+})

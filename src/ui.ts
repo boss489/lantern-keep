@@ -6,7 +6,7 @@ import { BLIND_RADIUS, FOG_PENALTY, trialOf, medalRank, medalNames, TRIALS } fro
 import { CREW, formation, WATCHES } from './expedition'
 import { beacon, icon, medal, stars, type Icon } from './icons'
 import { markers } from './landscape'
-import { canUseBell, missions, unlocked, type Profile } from './profile'
+import { canUseBell, campaignGoal, missions, unlocked, type Profile } from './profile'
 import { standardTowers } from './model'
 import type { EnemyKind, Game, TowerKind, Skin, Tower, Mode } from './model'
 import { ARENAS, arenaFor, nextLeg, stageFor } from './relay'
@@ -49,10 +49,10 @@ export function shortcuts(p:Profile,quick=true) {
 export function home(p:Profile,selection:number) {
   const stage=STAGES[selection-1],ch=stage.chapter,limit=unlocked(p)
   const locked=selection>limit
-  const total=p.stars.filter(Boolean).length
+  const total=p.stars.filter(Boolean).length, goal=campaignGoal(p), best=p.stars[selection-1]
   const cleared=p.stars.slice(ch*4-4,ch*4).filter(Boolean).length
   const progress=locked?stageNo(selection-1)+' 승리 후 개방':
-    p.stars[selection-1]?'최고 별 '+p.stars[selection-1]+'/3':
+    best?(goal.kind==='perfect'&&best<3?'별 '+best+'/3 · 최대 +'+(3-best)*10+'코인':'최고 별 '+best+'/3'):
     selection===1?'승리 시 종루 개방':selection===4?'승리 시 시간등 개방':
     stage.paths.length+'개 경로'
   const ready=missions(p).some(m=>!m.claimed&&m.progress>=m.goal)
@@ -71,8 +71,11 @@ export function home(p:Profile,selection:number) {
         <div><small>${ch}장 · ${cleared}/4 완료</small><h1>${chapters[ch-1]}</h1></div>
         ${btn('chapter:1',icon('next'),'round',ch===3,'다음 장')}
       </div>
-      ${selection!==limit?btn('frontier',icon('wave',16)+' '+stageNo(limit)+'로 이동','frontier'):
-        '<div class="frontier"><small>캠페인 '+total+'/12</small>'+money('star',p.stars.reduce((a,b)=>a+b,0)+'/36')+'</div>'}
+      ${goal.kind==='advance'?(selection!==limit?btn('frontier',icon('wave',16)+' '+stageNo(limit)+'로 이동','frontier'):
+        '<div class="frontier"><small>캠페인 '+total+'/12</small>'+money('star',goal.stars+'/36')+'</div>'):
+        goal.kind==='perfect'&&selection!==goal.stage?
+        btn('frontier','<span>별 3개 목표<small>'+stageNo(goal.stage)+' · '+goal.perfect+'/12</small></span>','frontier mastery-frontier',false,'별 3개 목표 '+stageNo(goal.stage)+'로 이동'):
+        '<div class="frontier mastery-frontier"><small>완벽 방어 '+goal.perfect+'/12</small>'+money('star',goal.stars+'/36')+'</div>'}
       ${markers.map(([x,y],i)=>{
         const id=4*(ch-1)+i+1, locked=id>limit
         return `<div class="stop ${id===selection?'current':''} ${locked?'locked':''}" style="left:${100*x/390}%;top:${100*y/600}%">
@@ -87,7 +90,7 @@ export function home(p:Profile,selection:number) {
         <div><small>${stage.waves.length}웨이브 · ${progress}</small>
           <h2>${stageNo(selection)} ${stage.name}</h2></div>
         ${locked?btn('practice:'+selection,'자유 도전 '+icon('play',15),'secondary'):
-          btn('play',(selection===1&&!p.tutorial?'첫 방어':p.stars[selection-1]?'다시 방어':'방어 시작')+icon('play',17),'primary')}
+          btn('play',(selection===1&&!p.tutorial?'첫 방어':best?(goal.kind==='perfect'&&best<3?'별 3개 도전':'다시 방어'):'방어 시작')+icon('play',17),'primary')}
       </div>
       ${shortcuts(p)}
       <nav>${nav.map(([id,name,ic])=>btn(id,icon(ic,28)+name,(id==='missions'&&ready)||(id==='challenge'&&(nextLeg(p.relay)||p.voyage))?'ready':'')).join('')}</nav>
@@ -282,10 +285,15 @@ export function perks(g:Game) {
     <div class="row center">${money('heart',g.life+'/'+g.maxLife)}${money('flame',g.gold)}</div>`
 }
 
-export function result(g:Game,prize:{coins:number;gems:number;stars:number;first:boolean}){
+export function result(g:Game,prize:{coins:number;gems:number;stars:number;first:boolean},p:Profile,previousBest:number){
   const won=g.phase==='won',story=g.mode==='campaign'
-  const next=story&&g.stage<12&&won
-  const title=won?(story&&g.stage===12?'왕국에 빛이 돌아왔어요':'방어 성공'):'등불이 꺼졌어요'
+  const goal=campaignGoal(p), best=story?p.stars[g.stage-1]:0
+  const improve=story&&won&&previousBest>0&&best>previousBest
+  const replay=story&&won&&goal.kind==='perfect'&&best<3
+  const next=story&&won&&goal.kind!=='complete'&&!replay&&goal.stage!==g.stage
+  const available=story&&won&&missions(p).some(m=>m.mastery===Math.ceil(g.stage/4)&&!m.claimed&&m.progress>=m.goal)
+  const reward=story&&won&&goal.kind==='complete'&&missions(p).some(m=>!m.claimed&&m.progress>=m.goal)
+  const title=won?(story&&g.stage===12&&prize.first?'왕국에 빛이 돌아왔어요':'방어 성공'):'등불이 꺼졌어요'
   return `<div class="center result">
     <small>${modeName[g.mode]} · ${stageNo(g.stage)} ${STAGES[g.stage-1].name}</small>
     ${art(won?'keep':'puff',100)}
@@ -295,9 +303,13 @@ export function result(g:Game,prize:{coins:number;gems:number;stars:number;first
     ${won&&story&&prize.first&&g.stage===1?'<strong>지원 탑 ‘종루’ 해금</strong>':''}
     ${won&&story&&prize.first&&g.stage%4===0&&g.stage<12?'<strong>'+chapters[g.stage/4]+' 개방</strong>':''}
     ${won&&story&&prize.first&&g.stage===4?'<p>왕국 기술 ‘시간등’을 얻었어요.<br>웨이브마다 한 번, 적을 2초 동안 멈춰요.</p>':''}
+    ${story&&previousBest?'<small class="best-record">'+(improve?'최고 기록 '+previousBest+'→'+best+' · 추가 코인 +'+(best-previousBest)*10:'최고 별 '+best+'개 유지')+'</small>':''}
+    ${story&&won&&goal.kind!=='advance'?'<p class="mastery-result">완벽 방어 '+goal.perfect+'/12 · 별 '+goal.stars+'/36'+(goal.kind==='complete'?' · 모두 달성':'')+'</p>':''}
+    ${available&&!reward?'<small class="best-record">이 장 완벽 방어 보상 · 업적에서 받기</small>':''}
     ${!won?`<p class="tip">${STAGES[g.stage-1].tip}</p>`:''}
-    ${next?btn('next','다음 스테이지 '+icon('next'),'primary wide'):''}
-    <div class="row">${btn('home',icon('map')+' 지도','secondary')+btn('retry',icon('retry')+' 재도전',won?'secondary':'primary')}</div>
+    ${next?btn('next',(goal.kind==='perfect'?'별 3개 목표 '+stageNo(goal.stage):'다음 스테이지')+' '+icon('next'),'primary wide'):''}
+    ${reward?btn('campaign-awards',icon('trophy')+' 완벽 방어 보상 보기','primary wide'):''}
+    <div class="row">${btn('home',icon('map')+' 지도','secondary')+btn('retry',icon('retry')+(replay?' 별 3개 재도전':' 재도전'),won&&!replay?'secondary':'primary')}</div>
   </div>`
 }
 export function dailyMap(day:string){
