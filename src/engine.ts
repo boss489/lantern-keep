@@ -1,6 +1,7 @@
 import type { Effect, Enemy, EnemyKind, Game, Mode, Point, Tower, TowerKind, Training } from './model'
 import { ENEMIES, PERKS, TOWERS } from './balance'
 import { STAGES } from './maps'
+import { arenaFor, GIFTS, stageFor, takesGift } from './relay'
 export { ENEMIES, PERKS, STAGES, TOWERS }
 
 const TICK = 1 / 50
@@ -26,13 +27,22 @@ function locate(g: Game, e: Enemy) {
   e.y = points[a].y + t * (points[b].y - points[a].y)
 }
 
-export function createGame(stage: number, mode: Mode, training: Training, id: string, day: string, seed: number): Game {
+export function startingGold(stage: number, mode: Mode, training: Training) {
+  const budget = mode === 'relay' ? arenaFor(stage)!.gold : mode === 'free' ? 275 : 200
+  return budget + 10 * training.gold
+}
+
+export function createGame(stage: number, mode: Mode, training: Training, id: string, day: string, seed: number, gift?: string): Game {
   if (!Number.isInteger(stage) || !STAGES[stage - 1]) throw new RangeError('Unknown stage')
+  if (mode === 'relay' && !arenaFor(stage)) throw new RangeError('Unknown relay arena')
+  if (takesGift(mode, stage) ? !gift || !GIFTS.includes(gift) : gift !== undefined) {
+    throw new RangeError('Invalid relay blessing')
+  }
   const life = 9 + training.life
   return {
     stage, mode, id, day, seed, training: { ...training }, phase: 'ready',
-    wave: 0, time: 0, life, maxLife: life, stars: 0, gold: 200 + 10 * training.gold + (mode === 'free' ? 75 : 0),
-    towers: [], enemies: [], effects: [], perks: [], choices: [], seen: [], built: [],
+    wave: 0, time: 0, life, maxLife: life, stars: 0, gold: startingGold(stage, mode, training),
+    towers: [], enemies: [], effects: [], perks: gift ? [gift] : [], choices: [], seen: [], built: [],
     upgrades: 0, kills: 0, bosses: 0, spawned: 0, nextSpawn: 0, nextId: 1, remainder: 0,
   }
 }
@@ -70,8 +80,11 @@ export function sell(g: Game, pad: number): boolean {
   g.gold += refund(g.towers.splice(i, 1)[0])
   return true
 }
+// Zero-based index for the wave shown in the HUD, pause sheet and enemy preview.
+export const waveIndex = (g: Game) => g.phase === 'ready' ? g.wave : Math.max(0, g.wave - 1)
+
 export function startWave(g: Game): boolean {
-  if (g.phase !== 'ready' || g.wave >= STAGES[g.stage - 1].waves.length) return false
+  if (g.phase !== 'ready' || g.wave >= stageFor(g).waves.length) return false
   g.phase = 'wave'
   g.wave++
   g.spawned = g.nextSpawn = 0
@@ -105,11 +118,13 @@ function summon(g: Game, kind: EnemyKind, path: number, distance = 0, scale = 1)
   const spec = ENEMIES[kind]
   const threat = spec.boss ? 1 + g.stage * 0.15
     : 1 + (g.stage - 1) * 0.033 + (g.wave - 1) * (0.08 + 0.036 * g.stage)
+  if (g.mode === 'relay' && kind === 'eclipse') scale *= 0.75
   const maxHp = Math.round(spec.hp * threat * scale)
   const e: Enemy = {
     x: 0, y: 0, distance: Math.max(0, distance), id: g.nextId++, kind, path, maxHp, hp: maxHp, slow: 0,
     elapsed: 0, ability: kind === 'tide' ? 0 : 2, barrier: 0,
   }
+  if (g.mode === 'relay' && g.stage === 8 && !spec.boss) e.barrier = Math.ceil(maxHp * 0.25)
   locate(g, e)
   g.enemies.push(e)
   if (!g.seen.includes(kind)) g.seen.push(kind)
@@ -153,6 +168,7 @@ function move(g: Game, e: Enemy) {
   e.ability = Math.max(0, e.ability - TICK)
   let speed = spec.speed
   if (g.mode === 'daily') speed *= 1.15
+  if (g.mode === 'relay' && g.stage === 12 && !spec.boss && e.path !== 2) speed *= 1.25
   if (e.kind === 'dash' && e.distance > total / 2) speed *= 1.3
   if (e.kind === 'wisp' && !e.slow && e.elapsed % 3 < 1) speed *= 2
   if (e.slow) speed *= spec.boss ? 0.8 : 0.55
@@ -260,7 +276,7 @@ function fire(g: Game, t: Tower) {
 }
 
 function tick(g: Game) {
-  const stage = STAGES[g.stage - 1]
+  const stage = stageFor(g)
   const wave = stage.waves[g.wave - 1]
   g.time += TICK
   if (g.effects.length) g.effects = g.effects.filter(fx => (fx.age += TICK) < fx.duration)
@@ -270,7 +286,8 @@ function tick(g: Game) {
       const offset = g.mode === 'daily' ? Math.abs(g.seed) % stage.paths.length : 0
       const path = (g.spawned + g.wave + offset) % stage.paths.length
       summon(g, wave[g.spawned++], path)
-      g.nextSpawn = (1 - 0.026 * (g.stage - 1) - 0.03 * (g.wave - 1)) * (g.mode === 'free' ? 0.75 : 1)
+      g.nextSpawn = g.mode === 'relay' && g.stage === 4 ? 0.46 :
+        (1 - 0.026 * (g.stage - 1) - 0.03 * (g.wave - 1)) * (g.mode === 'free' ? 0.75 : 1)
     }
   }
   if (!g.light?.left) for (const e of g.enemies.slice()) move(g, e)
@@ -326,9 +343,11 @@ export function validGame(value: unknown): value is Game {
   if (!g || !integer(g.stage, STAGES.length) || g.stage === 0 ||
     typeof g.id !== 'string' || !g.id || g.id.length > 128 || !Number.isSafeInteger(g.seed) ||
     typeof g.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(g.day) ||
-    !['campaign', 'free', 'daily'].includes(g.mode) || !g.training ||
+    !['campaign', 'free', 'daily', 'relay'].includes(g.mode) || !g.training ||
     ![g.training.power, g.training.life, g.training.gold].every(n => integer(n, 5))) return false
-  const stage = STAGES[g.stage - 1]
+  const stage = stageFor(g)
+  if (!stage) return false
+  const gifted = takesGift(g.mode, g.stage)
   if (!['ready', 'wave', 'choice', 'won', 'lost'].includes(g.phase) ||
     !integer(g.wave, stage.waves.length) || (g.wave === 0 && g.phase !== 'ready') ||
     (g.wave === stage.waves.length && (g.phase === 'ready' || g.phase === 'choice')) ||
@@ -336,11 +355,12 @@ export function validGame(value: unknown): value is Game {
     !integer(g.nextId, 2000) || g.nextId === 0 || !bounded(g.remainder, TICK) || !bounded(g.time, 5000) ||
     g.maxLife !== 9 + g.training.life || !integer(g.life, g.maxLife) || !integer(g.gold, 10000) ||
     !integer(g.stars, 3) || (g.phase === 'lost') !== (g.life === 0) || (g.phase === 'won') !== (g.stars > 0) ||
-    (g.phase === 'won' && g.wave !== stage.waves.length) ||
+    (g.phase === 'won' && (g.wave !== stage.waves.length || (g.mode === 'relay' && (g.bosses !== 1 || !g.time)))) ||
     !integer(g.kills, g.nextId - 1) || !integer(g.bosses, 1) || !integer(g.upgrades, 1000) ||
     !distinct(g.seen, ENEMIES) || !distinct(g.built, TOWERS) || !distinct(g.choices, PERKS) ||
     g.choices.length !== (g.phase === 'choice' ? 3 : 0) ||
-    !Array.isArray(g.perks) || g.perks.length !== (g.phase === 'ready' ? g.wave : g.wave - 1) ||
+    !Array.isArray(g.perks) || (gifted && !GIFTS.includes(g.perks[0])) ||
+    g.perks.length !== Number(gifted) + (g.phase === 'ready' ? g.wave : g.wave - 1) ||
     !g.perks.every(x => has(PERKS, x))) return false
   if (g.light !== undefined) {
     const lamp = g.light

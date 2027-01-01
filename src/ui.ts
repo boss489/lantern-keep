@@ -1,14 +1,15 @@
 import { drawEnemy, drawKeep, drawTower } from './art'
-import { STAGES, TOWERS, ENEMIES, PERKS, damage, interval, range, upgradeCost, refund } from './engine'
+import { STAGES, TOWERS, ENEMIES, PERKS, damage, interval, range, upgradeCost, refund, waveIndex } from './engine'
 import { icon, stars, type Icon } from './icons'
 import { markers } from './landscape'
 import { missions, unlocked, type Profile } from './profile'
 import type { EnemyKind, Game, TowerKind, Skin, Tower, Mode } from './model'
+import { arenaFor, nextLeg, stageFor } from './relay'
 import { color } from './board'
 import lantern from '../lantern.svg'
 
 export const chapters=['반딧숲','유리 해안','그믐 산맥']
-export const modeName={campaign:'캠페인',daily:'일일 도전',free:'자유 도전'}
+export const modeName={campaign:'캠페인',daily:'일일 도전',free:'자유 도전',relay:'보스 연전'}
 export const towerKeys=Object.keys(TOWERS) as TowerKind[]
 export const stageNo=(i:number)=>Math.ceil(i/4)+'-'+((i-1)%4+1)
 export const btn=(action:string,label:string,cls='',disabled=false,aria='')=>
@@ -58,18 +59,20 @@ export function home(p:Profile,selection:number) {
         <h2>${stageNo(selection)}&nbsp; ${stage.name}</h2></div>
         ${btn('play',selection>limit?icon('lock')+' 잠김':(selection===1&&!p.tutorial?'첫 방어':p.stars[selection-1]?'다시 방어':'방어 시작')+icon('play',17),'primary',selection>limit)}
       </div>
-      <nav>${nav.map(([id,name,ic])=>btn(id,icon(ic,28)+name,id==='missions'&&ready?'ready':'')).join('')}</nav>
+      <nav>${nav.map(([id,name,ic])=>btn(id,icon(ic,28)+name,(id==='missions'&&ready)||(id==='challenge'&&nextLeg(p.relay))?'ready':'')).join('')}</nav>
     </footer>
   </main>`
 }
 
+export const battleLabel=(g:Game)=>modeName[g.mode]+' · '+(g.mode==='relay'?g.stage/4+'/3':stageNo(g.stage))
+
 export function battle(g:Game,p:Profile) {
-  const stage=STAGES[g.stage-1]
+  const stage=stageFor(g)
   return `<main class="battle">
     <header class="battlehead">
       <div class="row controls">
         ${btn('pause',icon('pause'),'square',false,'일시정지')}
-        <div class="stagename"><small>${modeName[g.mode]} · ${stageNo(g.stage)}</small><h2>${stage.name}</h2></div>
+        <div class="stagename"><small>${battleLabel(g)}</small><h2>${stage.name}</h2></div>
         ${btn('intel',icon('info',22),'square',false,'전투 정보')}
         ${btn('speed','1×','speed',false,'배속')}
       </div>
@@ -105,11 +108,15 @@ export function stats(g:Game,tw:Tower){
 }
 export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,selling:boolean){
   const tower=g.towers.find(t=>t.pad===pad)
-  const info=kind&&TOWERS[kind],stage=STAGES[g.stage-1]
+  const info=kind&&TOWERS[kind],stage=stageFor(g)
+  const arena=g.mode==='relay'?arenaFor(g.stage):undefined
   const ready=g.phase==='ready'
-  const wave=stage.waves[ready?g.wave:Math.max(0,g.wave-1)]||[]
-  const prev=[...new Set(wave)]
-  const preview=btn('intel',`<small>${ready?'다음 적':'출현 중'}</small>${prev.slice(-5).map(k=>art(k,29)).join('')}`,'preview')
+  const wave=stage.waves[waveIndex(g)]
+  const lineup=[...new Set(wave)]
+  // Always include the boss, even when more than five kinds appear.
+  const prev=arena&&wave.includes(arena.boss)?[...lineup.filter(k=>k!==arena.boss),arena.boss]:lineup
+  const preview=btn('intel',`<small>${ready?'다음 적':'출현 중'}</small>${prev.slice(-5).map(k=>art(k,29)).join('')}`,
+    'preview',false,(ready?'다음 적':'출현 중')+' · '+lineup.map(k=>ENEMIES[k].name).join(', '))
   const start=ready?btn('wave',icon('play',15)+(g.wave?'다음 웨이브':'웨이브 시작'),'primary'):
     g.light?btn('light',`<img src="${lantern}" width="24" alt="">${g.light.left?'시간 정지 중':g.light.used?'사용 완료':'시간등 · 2초'}`,'secondary skill',g.light.used||!g.enemies.length):
     btn('pause','작전 정지 '+icon('pause',15),'secondary')
@@ -132,18 +139,23 @@ export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,sell
     const boss=g.enemies.find(e=>ENEMIES[e.kind].boss)
     detail=guide?'<b>빛나는 + 자리를 누르고 별빛탑을 골라 보세요.</b>':
       ready&&g.stage===1&&g.towers.length===1&&g.wave===0?'<b>탑을 더 세우거나 웨이브를 시작하세요.</b>':
+      ready&&arena?`<b>${arena.rule} · ${g.wave?'보스 출현':g.perks.length?PERKS[g.perks[0]].name:'선발대'} · ${ENEMIES[arena.boss].name}</b>`:
       ready?`<span>${g.towers.length?'탑을 누르면 강화하거나 팔 수 있어요.':'+ 자리를 눌러 마법탑을 세우세요.'}</span>`:
-      boss?`<b id="boss">${ENEMIES[boss.kind].name}</b>`:
+      boss?`<b id="boss">${ENEMIES[boss.kind].name}</b>${arena?'<span id="countdown"></span>':''}`:
       g.light&&!g.light.used?'<b>시간등을 누르면 적이 2초간 멈춰요.</b>':
       `<span>전투 중에도 탑을 짓고 강화할 수 있어요.</span>`
   }
   return {detail,buttons}
 }
 
-export function perks(g:Game) {
+export function perkButton(k:string,action:'perk'|'relay-start') {
   const glyphs:Record<string,Icon>={power:'star',reach:'compass',gold:'flame',mend:'heart',haste:'wave'}
+  const effect=action==='perk'?PERKS[k].description:PERKS[k].description.replace('모든 탑의 ','')
+  return btn(action+':'+k,`${icon(glyphs[k],32)}<div><strong>${PERKS[k].name}</strong><p>${effect}</p></div>${icon('next')}`,'perk')
+}
+export function perks(g:Game) {
   return `<div class="center"><small>웨이브 ${g.wave} 방어 성공 · 불씨 +35</small><h2>축복을 하나 고르세요</h2><p>이번 전투가 끝날 때까지 유지됩니다.</p></div>
-    ${g.choices.map(k=>btn('perk:'+k,`${icon(glyphs[k],32)}<div><strong>${PERKS[k].name}</strong><p>${PERKS[k].description}</p></div>${icon('next')}`,'perk')).join('')}
+    ${g.choices.map(k=>perkButton(k,'perk')).join('')}
     <div class="row center">${money('heart',g.life+'/'+g.maxLife)}${money('flame',g.gold)}</div>`
 }
 

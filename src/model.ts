@@ -1,6 +1,6 @@
 export type TowerKind = 'star' | 'frost' | 'bloom' | 'volt' | 'bell'
 export type EnemyKind = 'puff' | 'dash' | 'shell' | 'moth' | 'bud' | 'sage' | 'wisp' | 'crown' | 'tide' | 'eclipse'
-export type Mode = 'campaign' | 'free' | 'daily'
+export type Mode = 'campaign' | 'free' | 'daily' | 'relay'
 export type Skin = 'default' | 'rose' | 'moon' | 'jade'
 export interface Training { power:number; life:number; gold:number }
 export interface Point { x:number; y:number }

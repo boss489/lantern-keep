@@ -3,6 +3,7 @@ import './style.css'
 import { Board } from './board'
 import { world } from './landscape'
 import * as engine from './engine'
+import { ARENAS, arenaFor, nextLeg, stageFor, takesGift } from './relay'
 import * as db from './profile'
 import * as ui from './ui'
 import * as panels from './panels'
@@ -84,7 +85,7 @@ function paint(g:Game){
 }
 function refresh(g:Game) {
   const selected=g.towers.find(t=>t.pad===pad)
-  const stage=engine.STAGES[g.stage-1], current=Math.min(stage.waves.length,g.phase==='ready'?g.wave+1:g.wave)
+  const stage=stageFor(g), current=engine.waveIndex(g)+1
   const boss=g.enemies.find(e=>engine.ENEMIES[e.kind].boss)
   const key=[g.phase,g.wave,g.gold,g.life,pad,kind,selling,selected?.level,boss?.id,
     !!g.enemies.length,g.light?.used,!!g.light?.left].join('/')
@@ -113,6 +114,10 @@ function refresh(g:Game) {
     })
   }
   if(boss&&node('boss'))node('boss').textContent=engine.ENEMIES[boss.kind].name+'  '+boss.hp+' / '+boss.maxHp+(boss.barrier?' · 방패 '+boss.barrier:'')
+  if(boss&&node('countdown')){
+    const left=(Math.ceil(boss.ability*10)/10).toFixed(1)
+    node('countdown').textContent=arenaFor(g.stage)!.skill+' '+left+'초'
+  }
   node('bar').style.width=(g.phase==='ready'?0:100*g.spawned/stage.waves[current-1].length)+'%'
 }
 function finish(g:Game) {
@@ -121,7 +126,7 @@ function finish(g:Game) {
   save()
   if(stale)return
   cue(g.stars?'bell':'wave',.36,g.stars?1.18:.68,45,'signal')
-  dialog('result',ui.result(g,prize))
+  dialog('result',g.mode==='relay'?panels.relayResult(g,p,prize.coins):ui.result(g,prize))
 }
 function launch(g:Game,resume=false){
   if(stale)return
@@ -140,14 +145,14 @@ function launch(g:Game,resume=false){
   if(g.phase==='choice')dialog('perks',ui.perks(g))
   else if(resume)dialog('pause',panels.pauseView(g))
   else if(trainingHint(g))dialog('intro',panels.intro(p.skin))
-  else notify(engine.STAGES[g.stage-1].tip)
+  else if(g.mode!=='relay')notify(stageFor(g).tip)
 }
-function start(n:number,mode:Mode='campaign') {
+function start(n:number,mode:Mode='campaign',gift?:string) {
   if(mode==='campaign'&&n>db.unlocked(p))return
   const day=db.today()
   // IDs are local settlement keys. Mobile LAN previews may lack randomUUID.
   const id=crypto.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)
-  const fresh=engine.createGame(n,mode,p.training,id,day,ui.seedFor(mode,day,n))
+  const fresh=engine.createGame(n,mode,p.training,id,day,ui.seedFor(mode,day,n),gift)
   if(p.stars[3])fresh.light={used:false,left:0}
   launch(fresh)
 }
@@ -234,6 +239,17 @@ function handle(action:string,arg:string) {
     case 'play': start(stage);return
     case 'daily': start(ui.dailyMap(db.today()),'daily');return
     case 'free': start(n,'free');return
+    case 'relay':
+      if(g)map() // Leave a settled result before returning to the challenge list.
+      dialog('relay',panels.relay(p,arg?n:nextLeg(p.relay)));return
+    case 'relay-start':start(ARENAS[nextLeg(p.relay)].id,'relay',arg||undefined);return
+    case 'relay-reset':
+      dialog('relay-confirm',panels.confirmBox('첫 전투부터 시작할까요?','이번 연전의 승리 기록만 지워요. 받은 코인과 완주 기록은 그대로 남아요.','relay-reset-ok','relay'))
+      return
+    case 'relay-reset-ok':
+      if(p.relay){p.relay.legs=[];save()}
+      if(!stale)dialog('relay',panels.relay(p))
+      return
     case 'challenge':dialog('challenge',panels.challenges(p));return
     case 'train':dialog('train',panels.training(p));return
     case 'level':
@@ -294,9 +310,12 @@ function handle(action:string,arg:string) {
     case 'intel':dialog(modal==='pause'?'paused-intel':'intel',panels.intel(g,p,built?.kind||kind));return
     case 'next':start(g.stage+1);return
     case 'restart':case 'leave':
-      dialog('confirm',panels.confirmBox(action==='restart'?'다시 도전할까요?':'지도로 나갈까요?','진행 중인 전투가 끝나고 이번 전투의 불씨와 축복은 사라져요.',action==='restart'?'retry':'home','pause'))
+      dialog('confirm',panels.confirmBox(action==='restart'?'다시 도전할까요?':'지도로 나갈까요?',g.mode==='relay'?
+        '이번 전투의 탑과 불씨는 초기화돼요. 앞서 이긴 전투의 기록은 남아요.':'진행 중인 전투가 끝나고 이번 전투의 불씨와 축복은 사라져요.',action==='restart'?'retry':'home','pause'))
       return
-    case 'retry':start(g.mode==='daily'?ui.dailyMap(db.today()):g.stage,g.mode);return
+    case 'retry':
+      start(g.mode==='daily'?ui.dailyMap(db.today()):g.stage,g.mode,takesGift(g.mode,g.stage)?g.perks[0]:undefined)
+      return
     case 'home':
       if(p.game){p.game=null;save()}
       map(g.mode==='campaign'&&g.phase==='won'?Math.min(g.stage+1,12):stage);return
@@ -348,6 +367,7 @@ document.addEventListener('click',ev=>{
 document.addEventListener('keydown',ev=>{
   if(ev.key!=='Escape')return
   if(!modal)pause()
+  else if(modal==='relay-confirm')dialog('relay',panels.relay(p))
   else if(modal==='guide'||modal==='import')handle('settings','')
   else if(game&&(modal==='settings'||modal==='confirm'))pause()
   else if(!['perks','result','stale'].includes(modal))handle('close','')

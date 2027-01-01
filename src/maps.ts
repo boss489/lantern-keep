@@ -138,6 +138,8 @@ const key: Record<string, EnemyKind> = {
   C: 'crown', T: 'tide', E: 'eclipse',
 }
 
+export const parseWave = (wave: string) => Array.from(wave.replaceAll(' ', ''), symbol => key[symbol])
+
 const fronts = [
   ['길이 두 번 꺾이는 자리에 별빛탑을 세우면 적을 오래 공격해요.',
     'pppp pppp pp', 'ppd ppd ppd ppp', 'pddp pppp pddp ppp', 'pppd ddpp pddd ppdd'],
@@ -169,6 +171,6 @@ export const STAGES: Stage[] = layouts.map((layout, index) => {
   const [tip, ...waves] = fronts[index]
   return {
     ...layout, id: index + 1, chapter: Math.floor(index / 4) + 1, tip,
-    waves: waves.map(wave => Array.from(wave.replaceAll(' ', ''), symbol => key[symbol])),
+    waves: waves.map(parseWave),
   }
 })

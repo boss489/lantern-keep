@@ -24,6 +24,7 @@ try {
   page.setDefaultTimeout(15_000)
   const errors: string[] = [], requests: string[] = []
   page.on('pageerror', error => errors.push(error.message))
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
   page.on('request', r => { if (r.url().endsWith('.mp3')) requests.push(r.url()) })
   page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()) })
   await page.addInitScript(() => {

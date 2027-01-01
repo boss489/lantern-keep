@@ -11,8 +11,9 @@ const pads = [
 
 export type Strategy = 'star' | 'volt'
 export interface Order { pad: number; kind: TowerKind; level: number }
-export function orders(stage: number, strategy: Strategy): Order[] {
-  const [a, b, c, d, e] = strategy === 'volt' && stage === 12 ? [5, 4, 3, 7, 2]
+export function orders(stage: number, strategy: Strategy, relay = false): Order[] {
+  const [a, b, c, d, e] = strategy === 'volt' && stage === 12 ? (relay ? [4, 5, 2, 6, 3] : [5, 4, 3, 7, 2])
+    : strategy === 'volt' && stage === 8 && relay ? [3, 2, 0, 1, 4]
     : strategy === 'volt' && stage === 11 ? [7, 5, 3, 2, 4] : pads[stage - 1]
   const other = strategy === 'star' ? 'frost' : 'bloom'
   const sequence = [a, b, a, c, a, b, d, c, c, e, b, d, e, d, e]

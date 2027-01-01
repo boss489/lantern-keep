@@ -13,6 +13,7 @@ const base=process.env.BASE_URL||'http://127.0.0.1:5223/'
 const errors:string[]=[]
 page.setDefaultTimeout(15000)
 page.on('pageerror',e=>errors.push(e.message))
+page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
 page.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+r.url())})
 const el=(id:string)=>page.locator('[data-do="'+id+'"]').first()
 let taps=0

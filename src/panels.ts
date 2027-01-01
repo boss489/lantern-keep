@@ -1,8 +1,9 @@
 import type { Profile } from './profile'
 import { missions, trainCost, PRODUCTS, today } from './profile'
-import { icon } from './icons'
-import { btn, close, money, art, towerKeys, stageNo, dailyMap } from './ui'
-import { TOWERS, ENEMIES, STAGES, PERKS } from './engine'
+import { ARENAS, GIFTS, arenaFor, nextLeg, stageFor, totalCs, totalStars } from './relay'
+import { icon, stars } from './icons'
+import { btn, close, money, art, towerKeys, stageNo, dailyMap, battleLabel, perkButton } from './ui'
+import { TOWERS, ENEMIES, STAGES, PERKS, waveIndex, startingGold } from './engine'
 import type { Game, EnemyKind, TowerKind, Training } from './model'
 
 export const panel=(title:string,body:string,back='close')=>
@@ -30,9 +31,10 @@ export function intro(skin:Profile['skin']) {
     ${btn('guide-ok','등불 지키기 '+icon('play',16),'primary wide')}`
 }
 export function intel(g:Game,p:Profile,focus:TowerKind|null) {
-  const s=STAGES[g.stage-1],i=Math.min(s.waves.length-1,g.phase==='ready'?g.wave:Math.max(0,g.wave-1))
-  const wave=s.waves[i]
-  return panel('전투 정보',`<p class="tip">${s.tip}</p>
+  const s=stageFor(g),i=waveIndex(g)
+  const wave=s.waves[i],arena=g.mode==='relay'?arenaFor(g.stage):undefined
+  return panel('전투 정보',`<p class="tip">${arena?arena.rule+' · ':''}${s.tip}</p>
+    ${arena&&i===0?'<h3>두 번째 웨이브에 등장</h3>'+monster(arena.boss):''}
     ${focus?towerInfo(focus,p):''}
     <h3>웨이브 ${i+1} · ${wave.length}마리</h3>
     <div class="lineup">${[...new Set(wave)].map(k=>`<span>${art(k,38)}×${wave.filter(x=>x===k).length}</span>`).join('')}</div>
@@ -100,7 +102,11 @@ export function payment(sku:string,gem:boolean){
 }
 export function challenges(p:Profile){
   const day=today(),id=dailyMap(day)
-  return panel('특별 도전',`<h3>일일 도전 · ${day}</h3>
+  const leg=nextLeg(p.relay)
+  return panel('특별 도전',`${btn('relay',`${art(ARENAS[leg].boss,60)}
+    <span><strong>보스 연전 · ${leg?(leg+1)+'전 이어하기':'무료 도전'}</strong>
+    <small>${leg?leg+'승 · 다음 상대는 '+ENEMIES[ARENAS[leg].boss].name:'보스 셋과 차례로 겨뤄 보세요.'}</small></span>${icon('next')}`,'relay-door')}
+    <h3>일일 도전 · ${day}</h3>
     <article>${art('wisp',62)}<div><strong>${stageNo(id)} ${STAGES[id-1].name}</strong><p>적이 15% 더 빨라요. 한국 시각 자정에 지도가 바뀌어요.</p></div></article>
     ${btn('daily',p.dailyDay>=day?'다시 도전 · 코인 20':'오늘의 도전 '+money('coin',60)+money('gem',5),'primary wide')}
     <h3>자유 도전</h3><p>어느 지도든 고를 수 있어요. 시작 불씨는 75개 더 받지만 적이 25% 짧은 간격으로 나와요.</p>
@@ -123,12 +129,65 @@ export function options(p:Profile,inGame:boolean) {
     <input id="file" type="file" accept=".json,application/json" hidden>`,inGame?'pause':'close')
 }
 export function pauseView(g:Game){
-  return `<div class="center"><small>${stageNo(g.stage)} ${STAGES[g.stage-1].name}</small>
-    <h2>일시정지</h2><p>웨이브 ${Math.max(1,g.wave)} · 처치 ${g.kills} · 생명 ${g.life}/${g.maxLife}</p>
+  return `<div class="center"><small>${battleLabel(g)} ${stageFor(g).name}</small>
+    <h2>일시정지</h2><p>웨이브 ${waveIndex(g)+1} · 처치 ${g.kills} · 생명 ${g.life}/${g.maxLife}</p>
     ${btn('close',icon('play',16)+' 계속하기','primary wide')}
     <div class="row">${btn('intel',icon('book')+' 전투 정보','secondary')+btn('settings',icon('gear')+' 설정','secondary')}</div>
     <div class="row">${btn('restart',icon('retry')+' 재도전','secondary')+btn('leave',icon('map')+' 지도','secondary')}</div></div>`
 }
 export function confirmBox(title:string,desc:string,action:string,back:string) {
   return `<h2>${title}</h2><p>${desc}</p><div class="row">${btn(back,'취소','secondary')+btn(action,'확인','danger')}</div>`
+}
+
+const seconds=(cs:number)=>(cs/100).toFixed(2)+'초'
+function records(r:Profile['relay']) {
+  return r?.clears
+    ? `<div class="row center records">${icon('trophy')} 완주 ${r.clears}회 · 최고 ${money('star',r.bestStars+'/9')} · 최단 ${seconds(r.bestCs)}</div>`
+    : '<small class="center">이긴 세 전투의 별과 전투 시간을 합산해요.</small>'
+}
+
+export function relay(p:Profile,selected=nextLeg(p.relay)) {
+  const current=nextLeg(p.relay), arena=ARENAS[selected], boss=ENEMIES[arena.boss]
+  const score=p.relay?.legs[selected]
+  const route=ARENAS.map((a,i)=>{
+    const leg=current?p.relay?.legs[i]:undefined
+    const status=leg?'승리 · 별 '+leg.stars+'개':i===current?'도전 가능':'미리 보기'
+    return btn('relay:'+i,`${art(a.boss,48)}<b>${ENEMIES[a.boss].name}</b>
+      ${leg?`<span class="stars">${stars(leg.stars)}</span>`:`<small>${status}</small>`}`,
+      i===selected?'viewing':'',false,`${i+1}전 ${ENEMIES[a.boss].name} ${status}${i===selected?' 선택됨':''}`)
+  }).join('')
+  return panel('보스 연전',`<div class="relay-route">${route}</div>
+    <article class="arena ${arena.boss}"><div>
+      <small>${selected+1}전 · ${arena.name} · 시작 ${money('flame',startingGold(arena.id,'relay',p.training))}</small>
+      <h2>${arena.rule}</h2><p>${arena.tip}</p>
+      <strong>${boss.name} · 웨이브 2</strong> <small class="first-cast">${arena.boss==='tide'?'등장 즉시':'등장 2초 뒤'} 첫 ${arena.skill}</small><p>${boss.description}</p>
+      ${score?`<small>${current?'이번 연전':'지난 완주'} · 별 ${score.stars}개 · ${seconds(score.cs)}</small>`:''}
+    </div></article>
+    ${selected!==current?btn('relay',`${current+1}전 준비로 돌아가기`,'secondary wide'):
+      current?`<div class="gifts"><strong>모든 탑에 줄 축복을 하나 고르세요.</strong>
+        ${GIFTS.map(k=>perkButton(k,'relay-start')).join('')}</div>`:
+      btn('relay-start',icon('play',16)+' 첫 전투 준비','primary wide')}
+    <p class="center">${current?'축복은 이번 전투가 끝나면 사라져요.':'보스를 이길 때마다 저장해요. 패배해도 그 전투부터 다시 도전할 수 있어요.'}</p>
+    ${records(p.relay)}
+    ${current?btn('relay-reset','첫 전투부터 다시 시작','secondary wide'):''}`,'challenge')
+}
+
+export function relayResult(g:Game,p:Profile,coins:number) {
+  const arena=arenaFor(g.stage)!, won=g.phase==='won', r=p.relay
+  const complete=won&&r?.legs.length===ARENAS.length
+  return `<div class="center result">
+    <small>${battleLabel(g)} · ${arena.name}</small>
+    ${art(complete?'keep':arena.boss,88)}
+    <h1>${complete?'보스 연전 완주':won?'방어 성공':'등불이 꺼졌어요'}</h1>
+    ${won&&r?`<div class="stars">${stars(g.stars)}</div>
+      ${money('coin','+'+coins)} · 생명 ${g.life}/${g.maxLife} · ${seconds(r.legs.at(-1)!.cs)}
+      <p class="tip">${complete?'완주 기록':'누적 기록'} · ${money('star',totalStars(r)+'/9')} · ${seconds(totalCs(r))}</p>
+      ${complete?records(r):'<p>다음 전투부터 이어갈 수 있어요.</p>'}
+      ${btn('relay',complete?'새 연전 준비':'다음 상대 · '+ENEMIES[ARENAS[nextLeg(r)].boss].name+icon('next'),'primary wide')}`:
+      `<p>웨이브 ${g.wave} · 처치 ${g.kills} · 연전 ${nextLeg(r)}승</p>
+       <p class="tip">${arena.tip}</p><p>${ENEMIES[arena.boss].description}</p>
+       ${btn('retry',icon('retry')+' 이번 전투 재도전','primary wide')}
+       ${nextLeg(r)?btn('relay','축복 다시 고르기','secondary wide'):''}`}
+    ${btn('home',icon('map')+' 지도','secondary wide')}
+  </div>`
 }

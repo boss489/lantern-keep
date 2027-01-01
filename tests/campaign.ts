@@ -22,6 +22,7 @@ async function campaign(browser: Browser, strategy: Strategy) {
   page.setDefaultTimeout(12_000)
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
   const log = (line: string) => console.log('[campaign/' + strategy + '] ' + line)
   const button = (action: string) => page.locator('[data-do="' + action + '"]')
   const saved = async (): Promise<Profile> => page.evaluate(key => {
