@@ -47,5 +47,6 @@ export function towerCue(kind: TowerKind, { wave, shield }: ReturnType<typeof sc
     case 'bloom': return wave.includes('moth') ? '달나방 ×0.5' : wave.includes('puff') ? '몽실이 ×1.2' : '범위 공격'
     case 'volt': return shield || wave.includes('tide') ? '방패 ×3' : wave.includes('moth') ? '달나방 ×1.5' : '4연쇄'
     case 'bell': return '공속 지원'
+    case 'prism': return '별빛탑 연결'
   }
 }

@@ -87,6 +87,24 @@ async function play(browser:Browser, index:number) {
           assert.ok(await button('build').isDisabled())
           await tap('deselect')
         }
+        if(t.id===6){
+          const prism=(await read()).game!.towers.find(t=>t.kind==='prism')!
+          assert.equal(prism.level,Math.min(w+1,index?2:3))
+          // Upgrade confirmations briefly occupy the same line.
+          await page.locator('#details [role="status"]').waitFor({state:'hidden'})
+          assert.ok((await page.locator('#details').innerText()).includes(index&&!w?'광선 1줄':'광선 2줄'))
+          if(!w){
+            await tap('pad:8');await tap('tower:prism')
+            assert.equal(await button('build').innerText(),'탑 수 제한')
+            assert.ok(await button('build').isDisabled())
+            await tap('deselect')
+            await tap('pad:'+prism.pad)
+            assert.match(await page.locator('#details').innerText(),/폭 28→36/)
+            await capture('prism-upgrade')
+            await tap('deselect')
+          }
+          await capture('links-'+w)
+        }
         if(t.noUpgrade&&!w){
           await tap('pad:1')
           assert.ok(await button('upgrade').isDisabled())
@@ -96,9 +114,9 @@ async function play(browser:Browser, index:number) {
         if(w===1){
           await page.waitForTimeout(1500)
           await capture('battle-'+t.id)
-          if(t.id===5){
+          if(t.id===5||t.id===6){
             await tap('pause');await reload('restart')
-            await capture('resume')
+            await capture('resume-'+t.id)
             if(index){
               const snapshot=await read()
               await tap('settings')
@@ -110,7 +128,7 @@ async function play(browser:Browser, index:number) {
               await page.locator('#file').setInputFiles(await backup.path())
               await tap('import-ok');await button('restart').waitFor()
               assert.deepEqual({...await read(),revision:0},{...snapshot,revision:0})
-              log('mid-wave backup imported with prior gold medal')
+              log(t.name+' mid-wave backup imported with previous medals')
             }
             await tap('close');await fast()
           }
@@ -134,10 +152,10 @@ async function play(browser:Browser, index:number) {
       assert.deepEqual([p.stars,p.training,p.receipts,p.claimed,p.adDay,p.dailyDay,p.relay],
         [Array(12).fill(0),emptyTraining,[],[],'','',undefined])
       log(t.name+' '+JSON.stringify(r)+' coins='+p.coins+' gems='+p.gems+' kills='+p.stats.kills)
-      if(i<3) await tap('trials:'+t.id)
+      if(i+1<trialPlans[index].length) await tap('trials:'+t.id)
     }
     await reload('play');await tap('challenge')
-    assert.match(await button('trials').innerText(),/4\/4/)
+    assert.match(await button('trials').innerText(),/5\/5/)
     await tap('trials');await capture('records')
     if(index) {
       await page.setViewportSize({width:568,height:320})
@@ -148,10 +166,10 @@ async function play(browser:Browser, index:number) {
       assert.equal((await read()).game!.spent,0)
       await tap('pause');await tap('leave');await tap('home')
       await reload('play')
-      assert.equal((await read()).gems,12)
+      assert.equal((await read()).gems,15)
     }
     assert.deepEqual(errors,[])
-    log('PASS native 3×, 12 waves, '+taps+' taps, 0 errors')
+    log('PASS native 3×, 15 waves, '+taps+' taps, 0 errors')
   } catch(error) {
     log('FAIL '+taps+' taps '+JSON.stringify(errors)+' '+await page.locator('body').innerText())
     await capture('failure').catch(()=>{})

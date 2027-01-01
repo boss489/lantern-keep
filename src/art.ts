@@ -4,7 +4,7 @@ export { drawEnemy } from './art-shadows'
 export { drawProp } from './art-garden'
 
 const hues: Record<TowerKind,string> = {
-  star:'#ffaf36', bloom:'#ff689a', frost:'#5be6ff', volt:'#c48cff', bell:'#92f58d',
+  star:'#ffaf36', bloom:'#ff689a', frost:'#5be6ff', volt:'#c48cff', bell:'#92f58d', prism:'#54ffd6',
 }
 
 // Cosmetics recolor the masonry only. Magic above the tower always keeps its own hue.
@@ -153,7 +153,22 @@ function bell(b: Brush,t: number) {
   })
 }
 
-const tops = { star, frost, bloom, volt, bell }
+function prism(b: Brush,t: number) {
+  b.oval(50,53,33,10,'#463880',ink)
+  b.oval(50,52,27,6,'#8effee','#197f94',3)
+  b.withTransform(50,31+2*Math.sin(t*3),0,1,() => {
+    b.glow(0,0,42,'#57ffd8')
+    b.shape('M0 -27L35 16L0 27L-35 16Z','#4853bb',ink,5)
+    b.shape('M0 -24L31 14L0 5Z','#ff83b9','')
+    b.shape('M0 -24L0 5L-31 14Z','#53ffe0','')
+    b.shape('M0 5L31 14L0 24L-31 14Z','#5ab5ff','')
+    b.line('M-29 13L0 5L29 13M0 5V-21','#fff9cf',3)
+    b.sparkle(0,4,10+2*Math.sin(t*4),'#fff')
+    b.sparkle(-12,-9,6)
+  })
+}
+
+const tops = { star, frost, bloom, volt, bell, prism }
 
 export function drawTower(c:CanvasRenderingContext2D, kind:TowerKind, x:number, y:number,
   size:number, level:number, t:number, skin='default') {

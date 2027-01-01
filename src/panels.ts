@@ -16,7 +16,9 @@ function towerInfo(k:TowerKind,p:Profile) {
   const t=TOWERS[k]
   return `<article>${art(k,61,p.skin)}<div><strong>${t.name} · ${t.role}</strong>
     ${k==='bell'&&!p.stars[0]?'<small>1-1에서 승리하면 열려요.</small>':''}
-    <p>${t.description}</p><small>공격 ${t.damage} · ${t.interval}초 · 사거리 ${t.range}</small></div></article>`
+    <p>${t.description}</p>
+    ${k==='prism'?'<p>강화할 때마다 광선 폭이 28→36→44칸으로 넓어져요. 별빛탑을 팔면 그 탑으로 향하던 광선이 사라져요.</p>':''}
+    <small>공격 ${t.damage} · ${t.interval}초 · 사거리 ${t.range}</small></div></article>`
 }
 function monster(k:EnemyKind) {
   const e=ENEMIES[k]
@@ -91,10 +93,10 @@ const foes=Object.keys(ENEMIES) as EnemyKind[]
 
 function towerPage(p:Profile,k:TowerKind) {
   const t=TOWERS[k],trial=TRIALS.find(it=>it.towers[0]===k)
-  const enemy:Record<TowerKind,EnemyKind>={star:'shell',frost:'wisp',volt:'tide',bloom:'puff',bell:'eclipse'}
+  const enemy:Record<TowerKind,EnemyKind>={star:'shell',frost:'wisp',volt:'tide',bloom:'puff',bell:'eclipse',prism:'shell'}
   const record=trial&&p.trials?.[trial.id]
   const target=enemy[k]
-  const note=k==='bell'?'포효에 함께 멈추지 않게 거리를 두세요.':threats[target].hint
+  const note=k==='prism'?'광선 피해 30% 감소 · 별빛에 약해요.':k==='bell'?'포효에 함께 멈추지 않게 거리를 두세요.':threats[target].hint
   const state=k==='bell'&&!p.stars[0]?'1-1 승리 후 개방':p.built.includes(k)?'건설 기록 있음':'아직 짓지 않은 탑'
   return `<div class="folio">
     <div class="portrait">${art(k,68,p.skin)}<div><small>${state}</small>
@@ -137,9 +139,9 @@ export function book(p:Profile,enemy:boolean,selection:string) {
   }).join('')
   return panel('왕국 도감',`<div class="library"><div>
     <div class="row tabs">
-      ${btn('book','마법탑 '+p.built.length+'/5',enemy?'secondary':'primary')}
+      ${btn('book','마법탑 '+p.built.length+'/'+towerKeys.length,enemy?'secondary':'primary')}
       ${btn('enemies','그림자 '+p.seen.length+'/10',enemy?'primary':'secondary')}</div>
-    <div class="gallery">${gallery}</div>
+    <div class="gallery${enemy?'':' tower-gallery'}">${gallery}</div>
     <small class="ledger">${icon('check',15)} 전투를 마치면 ${enemy?'만난 그림자를':'세운 탑을'} 기록해요.</small>
     </div>${enemy?foePage(p,foe):towerPage(p,tower)}</div>`)
 }
@@ -213,7 +215,7 @@ export function challenges(p:Profile){
 export function offline(back:string) {
   return panel('오프라인 플레이',`
     <article><div role="status"><strong id="offline-status"></strong><p id="offline-note"></p></div></article>
-    <p>지도 12개와 보스 연전, 마법탑 시련 4개, 등대 원정, 음악과 효과음을 이 브라우저에 저장해요.</p>
+    <p>지도 12개와 보스 연전, 마법탑 시련 ${TRIALS.length}개, 등대 원정, 음악과 효과음을 이 브라우저에 저장해요.</p>
     <div id="offline-actions"></div>
     <h3>홈 화면에서 열기</h3>
     <p>브라우저 메뉴에서 ‘앱 설치’나 ‘홈 화면에 추가’를 선택하세요. iPhone에서는 Safari의 공유 메뉴를 여세요.</p>

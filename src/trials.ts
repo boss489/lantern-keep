@@ -42,6 +42,12 @@ export const TRIALS: Trial[] = [
     tip: '세 길에서 동시에 몰려와요. 서리탑과 별빛탑의 사거리를 겹치고 가장 짧은 오른쪽 길부터 막으세요.',
     waves: ['ddd www ddw wdw www', 'dww wdd ssd www wwd dwd', 'ssw www ddw wws sdd www wdw'].map(parseWave),
   },
+  {
+    ...STAGES[5], name: '산호 시련', towers: ['prism', 'star'], gold: 220, par: 404,
+    rule: '광선탑은 1기만', group: 2, gap: .48, health: 1.4,
+    tip: '길 양쪽에 광선탑과 별빛탑을 세우세요. 광선이 길을 비스듬히 가로지르면 적이 여러 번 맞아요.',
+    waves: ['pppp ppdd pppp ddpp', 'bbpp ddbb ppdd bbpp ddbb ppdd', 'sspp ddss bbpp ddss ssbb ddpp ssdd ssbb'].map(parseWave),
+  },
 ]
 export const trialFor = (stage: number) => TRIALS.find(t => t.id === stage)
 export const trialOf = (g: Game) => g.mode === 'trial' ? trialFor(g.stage) : undefined

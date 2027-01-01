@@ -151,7 +151,7 @@ export function missions(p: Profile) {
   }
   return [
     item('welcome', '첫 승리 거두기', p.stats.wins, 1, 40, 3),
-    item('builder', '서로 다른 탑 5종 세우기', p.built.length, 5, 50, 4),
+    item('builder', '기본 탑 5종 세우기', p.built.filter(k => k !== 'prism').length, 5, 50, 4),
     item('tinker', '전투 중 탑 10회 강화하기', p.stats.upgrades, 10, 40, 3),
     item('hunter', '그림자 100마리 물리치기', p.stats.kills, 100, 50, 3),
     item('chapter1', '첫 번째 장 완주하기', stages, 4, 60, 5),

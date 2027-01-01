@@ -91,7 +91,7 @@ try{
   }
   await tap('quick:relay','close','quick:trials','close','quick:expedition','close')
   assert.deepEqual(await read(),fresh)
-  console.log('PASS no progress from browsing, all 15 entries, trial link and three shortcuts')
+  console.log('PASS no progress from browsing, all 16 entries, trial link and three shortcuts')
   await size(320,568)
   await tap('book','enemies','enemies:eclipse','practice:12')
   assert.equal((await read())!.game!.mode,'free')

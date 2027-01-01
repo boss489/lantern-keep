@@ -21,6 +21,10 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
     name: '종루', role: '지원', description: '종소리로 적을 공격하고 주위 탑의 공격 속도를 25~45% 높여요. 가장 큰 효과만 적용돼요.',
     cost: 85, range: 112, damage: 9, interval: 1.4,
   },
+  prism: {
+    name: '광선탑', role: '연결', description: '산호 시련 전용. 주변 별빛탑까지 광선을 쏴요. 선이 겹쳐도 피해는 한 번만 줘요.',
+    cost: 80, range: 182, damage: 26, interval: 0.32,
+  },
 }
 
 export const ENEMIES: Record<EnemyKind, EnemySpec> = {

@@ -4,10 +4,10 @@ import {
   STAGES, TOWERS, ENEMIES, createGame, build, upgrade, sell, choose, startWave,
   damage, range, interval, refund, upgradeCost, step, validGame, ignite,
 } from '../src/engine'
+import { standardTowers as kinds } from '../src/model'
 import type { Enemy, EnemyKind, Game, Point, TowerKind } from '../src/model'
 import { emptyTraining, run } from './strategies'
 
-const kinds = Object.keys(TOWERS) as TowerKind[]
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 const fresh = (stage = 1) => createGame(stage, 'campaign', emptyTraining, 'new', '2026-12-30', 0)
 

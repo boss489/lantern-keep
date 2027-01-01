@@ -67,11 +67,18 @@ export const damage = (g: Game, t: Tower) => Math.round(TOWERS[t.kind].damage * 
   * (trialOf(g)?.charged?.[waveIndex(g)].includes(t.pad) ? 2 : 1)
   * (1 + g.training.power * 0.05 + count(g, 'power') * 0.15))
 
+export function atTowerLimit(g: Game, kind: TowerKind | null) {
+  const limit = trialOf(g)?.limit
+  return (limit !== undefined && g.towers.length >= limit) ||
+    (kind === 'prism' && g.towers.some(t => t.kind === 'prism'))
+}
+
 export function build(g: Game, pad: number, kind: TowerKind): boolean {
   if (!controllable(g) || !Number.isInteger(pad) || !STAGES[g.stage - 1].pads[pad] ||
     g.towers.some(t => t.pad === pad) || !Object.hasOwn(TOWERS, kind)) return false
   const trial = trialOf(g)
-  if (trial && (!trial.towers.includes(kind) || (trial.limit && g.towers.length >= trial.limit))) return false
+  if (trial ? !trial.towers.includes(kind) : kind === 'prism') return false
+  if (atTowerLimit(g, kind)) return false
   if (g.beacon && !CREW.includes(kind)) return false
   const spent = TOWERS[kind].cost
   if (spent > g.gold) return false
@@ -259,9 +266,39 @@ export function interval(g: Game, t: Tower) {
   return TOWERS[t.kind].interval / (1 + aura + count(g, 'haste') * 0.12)
 }
 
+// Links derive from the current pads, including after sales or restore. The
+// placement ghost uses exactly the same test as a live star endpoint.
+export const beamWidth = (level: number) => 20 + level * 8
+export function linksTo(g: Game, prism: Tower, pad: number) {
+  return separation(center(g, prism), STAGES[g.stage - 1].pads[pad]) <= range(g, prism)
+}
+
+export function inBeam(p: Point, a: Point, b: Point, width: number) {
+  const dx = b.x - a.x, dy = b.y - a.y
+  const projection = ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy)
+  const u = Math.max(0, Math.min(1, projection))
+  return Math.hypot(p.x - a.x - u * dx, p.y - a.y - u * dy) <= width / 2
+}
+
+function pulse(g: Game, prism: Tower) {
+  const from = center(g, prism), width = beamWidth(prism.level)
+  const ends = g.towers.filter(t => t.kind === 'star' && linksTo(g, prism, t.pad)).map(t => center(g, t))
+  if (!ends.length) return
+  // Snapshot before applying hits. Neither overlapping rays nor newly split
+  // children can receive a second hit from the same pulse.
+  const targets = g.enemies.filter(e => e.hp > 0 && ends.some(end => inBeam(e, from, end, width)))
+  if (!targets.length) return
+  prism.shots++
+  prism.cd = interval(g, prism)
+  const power = damage(g, prism)
+  for (const end of ends) effect(g, 'prism', end, { from, duration: .21 })
+  for (const e of targets) hit(g, prism, e, power)
+}
+
 function fire(g: Game, t: Tower) {
   t.cd = Math.max(0, t.cd - TICK)
   if (t.cd > 0) return
+  if (t.kind === 'prism') return pulse(g, t)
   const from = center(g, t)
   const reach = range(g, t)
   let target: Enemy | undefined
@@ -412,6 +449,7 @@ export function validGame(value: unknown): value is Game {
     ![...g.choices, ...g.perks].every(k => GIFTS.includes(k)) || g.spawned % trial.group ||
     (g.phase === 'won' && (!g.spent || !g.time || g.stars !== medalRank(g) || g.enemies?.length ||
       g.spawned !== stage.waves.at(-1)!.length)))) return false
+  if (!trial && g.built.includes('prism')) return false
   if (g.light !== undefined) {
     const lamp = g.light
     if (!lamp || typeof lamp.used !== 'boolean' || !bounded(lamp.left, 2) ||
@@ -428,7 +466,7 @@ export function validGame(value: unknown): value is Game {
         + (t.level >= 3 ? upgradeCost({ ...t, level: 2 }) : 0)) ||
     new Set(g.towers.map(t => t.pad)).size !== g.towers.length) return false
   if (g.beacon && !validExpedition(g)) return false
-  if (trial && (g.towers.length > (trial.limit ?? stage.pads.length) ||
+  if (trial && (g.towers.filter(t => t.kind === 'prism').length > 1 || g.towers.length > (trial.limit ?? stage.pads.length) ||
     (trial.noUpgrade && (g.upgrades || g.towers.some(t => t.level !== 1))) ||
     g.spent! < g.towers.reduce((sum, t) => sum + t.spent, 0))) return false
   if (!Array.isArray(g.enemies) || g.enemies.length > 200 ||
@@ -439,7 +477,7 @@ export function validGame(value: unknown): value is Game {
       bounded(e.elapsed, 200) && bounded(e.ability, 5) && integer(e.barrier, 1000)) ||
     new Set(g.enemies.map(e => e.id)).size !== g.enemies.length) return false
   return Array.isArray(g.effects) && g.effects.length <= 1000 && g.effects.every(f =>
-    point(f) && effectKinds.includes(f.kind) && (f.from === undefined || point(f.from)) &&
+    point(f) && (f.kind !== 'prism' || g.built.includes('prism')) && effectKinds.includes(f.kind) && (f.from === undefined || point(f.from)) &&
     (f.radius === undefined || bounded(f.radius, 250)) && (f.text === undefined ||
       (typeof f.text === 'string' && f.text.length <= 30)) && bounded(f.age, f.duration) &&
       bounded(f.duration, 2) && f.duration > 0)

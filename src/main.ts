@@ -33,7 +33,7 @@ function cue(key: Clip, volume: number, rate = 1, haptic = 0, priority?: Priorit
   sound.play(key, volume, rate, priority)
 }
 
-const shots = { star: 1.2, frost: .86, bloom: .72, volt: 1.55, bell: 1 } as const
+const shots = { star: 1.2, frost: .86, bloom: .72, volt: 1.55, bell: 1, prism: 1.36 } as const
 function battleAudio(g: Game, now: number, firstNewId: number) {
   if (g.enemies.some(e => e.id >= firstNewId && engine.ENEMIES[e.kind].boss))
     sound.play('boss', .42, 1, 'boss')
@@ -186,7 +186,7 @@ function launch(g:Game,resume=false){
   speed=1;resetPick();lastCommand='';checkpoint=g.time
   app.innerHTML=ui.battle(g,p)
   ui.illustrate(app)
-  board=new Board(node('board') as HTMLCanvasElement,g.stage)
+  board=new Board(node('board') as HTMLCanvasElement,g)
   refresh(g);paint(g)
   if(g.phase==='won'||g.phase==='lost'){finish(g);return}
   if(!resume)save()

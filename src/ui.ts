@@ -1,11 +1,12 @@
 import { scout, threats, towerCue } from './scouting'
 import { drawEnemy, drawKeep, drawTower } from './art'
-import { STAGES, TOWERS, ENEMIES, PERKS, damage, interval, range, upgradeCost, refund, waveIndex } from './engine'
+import { STAGES, TOWERS, ENEMIES, PERKS, atTowerLimit, beamWidth, linksTo, damage, interval, range, upgradeCost, refund, waveIndex } from './engine'
 import { trialOf, medalRank, medalNames, TRIALS } from './trials'
 import { CREW, formation, WATCHES } from './expedition'
 import { beacon, icon, medal, stars, type Icon } from './icons'
 import { markers } from './landscape'
 import { missions, unlocked, type Profile } from './profile'
+import { standardTowers } from './model'
 import type { EnemyKind, Game, TowerKind, Skin, Tower, Mode } from './model'
 import { ARENAS, arenaFor, nextLeg, stageFor } from './relay'
 import { color } from './board'
@@ -95,7 +96,7 @@ export function home(p:Profile,selection:number) {
 
 export const battleLabel=(g:Game)=>g.beacon?'등대 원정':modeName[g.mode]+' · '+(g.mode==='relay'?g.stage/4+'/3':stageNo(g.stage))
 
-export const towerList=(g:Game)=>g.beacon?CREW:trialOf(g)?.towers??towerKeys
+export const towerList=(g:Game)=>g.beacon?CREW:trialOf(g)?.towers??standardTowers
 export function beaconControl(g:Game) {
   const b=g.beacon!,side=b.lower?'아래':'위'
   return `<span>${side} +50%</span>${beacon(42,b.lower)}<b>등대</b><small id="turn">방향 전환</small>`
@@ -144,7 +145,7 @@ export function trialMeter(g:Game,pad:number,kind:TowerKind|null,selling:boolean
   const trial=trialOf(g)!,rank=medalRank(g)
   const tower=g.towers.find(t=>t.pad===pad)
   const price=tower&&!trial.noUpgrade&&tower.level<3?upgradeCost(tower):
-    kind&&trial.limit!==g.towers.length?TOWERS[kind].cost:0
+    kind&&!atTowerLimit(g,kind)?TOWERS[kind].cost:0
   const projected=g.spent!+price
   const warn=!selling&&rank===3&&projected>trial.par&&price<=g.gold
   const label=warn?(tower?'강화':'건설')+' 시 은메달':'승리 시 '+medalNames[rank]
@@ -155,7 +156,13 @@ export function trialMeter(g:Game,pad:number,kind:TowerKind|null,selling:boolean
 }
 
 export function stats(g:Game,tw:Tower){
+  if(tw.kind==='prism')return `공격 ${damage(g,tw)} · 폭 ${beamWidth(tw.level)} · 연결 거리 ${range(g,tw)}`
   return `공격 ${damage(g,tw)} · ${interval(g,tw).toFixed(2)}초 · 사거리 ${range(g,tw)}`
+}
+function beamHint(g:Game,prism:Tower) {
+  const n=g.towers.filter(t=>t.kind==='star'&&linksTo(g,prism,t.pad)).length
+  return n?`<b>광선 ${n}줄 · ${waveIndex(g)===2?'등딱지는 별빛으로 잡으세요.':prism.level===3?'최대 폭 44칸':'강화하면 광선이 넓어져요.'}</b>`:
+    '<b>광선이 없어요. 가까운 자리에 별빛탑을 세우세요.</b>'
 }
 function waveButton(report:ReturnType<typeof scout>) {
   const {wave,lanes,lead,shield}=report
@@ -168,6 +175,7 @@ function waveButton(report:ReturnType<typeof scout>) {
 function comparison(g:Game,t:Tower) {
   if(t.level===3||trialOf(g)?.noUpgrade)return stats(g,t)
   const next={...t,level:t.level+1}
+  if(t.kind==='prism')return `공격 ${damage(g,t)}<em>→${damage(g,next)}</em> · 폭 ${beamWidth(t.level)}<em>→${beamWidth(next.level)}</em><span class="cadence"> · 거리 ${range(g,t)}<em>→${range(g,next)}</em></span>`
   return `공격 ${damage(g,t)}<em>→${damage(g,next)}</em><span class="cadence"> · ${interval(g,t).toFixed(2)}초</span> · 사거리 ${range(g,t)}<em>→${range(g,next)}</em>`
 }
 
@@ -175,7 +183,8 @@ export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,sell
   const tower=g.towers.find(t=>t.pad===pad)
   const info=kind&&TOWERS[kind]
   const arena=g.mode==='relay'?arenaFor(g.stage):undefined
-  const trial=trialOf(g),full=trial?.limit===g.towers.length
+  const trial=trialOf(g),prism=g.towers.find(t=>t.kind==='prism')
+  const full=atTowerLimit(g,kind)
   const ready=g.phase==='ready'
   const report=scout(g)
   const preview=waveButton(report)
@@ -192,7 +201,13 @@ export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,sell
       btn('upgrade',trial?.noUpgrade?'강화 금지':tower.level===3?'최고 등급':'강화 '+money('flame',cost),'primary',trial?.noUpgrade||tower.level===3||cost>g.gold))
   } else if(info&&kind) {
     const sample={kind,level:1,pad,cd:0,shots:0,spent:info.cost}
-    detail=`<b style="color:${color[kind]}">${towerCue(kind,report)}</b><span>${pad===-1?'지도에서 + 자리를 누르세요':stats(g,sample)}</span>`
+    let cue=towerCue(kind,report)
+    if(pad>=0&&kind==='star'&&prism)cue=linksTo(g,prism,pad)?'광선 연결':'연결 불가'
+    if(pad>=0&&kind==='prism'&&!full){
+      const n=g.towers.filter(t=>linksTo(g,sample,t.pad)).length
+      cue=n?'광선 '+n+'줄':'별빛탑 필요'
+    }
+    detail=`<b style="color:${color[kind]}">${cue}</b><span>${pad===-1?'지도에서 + 자리를 누르세요':stats(g,sample)}</span>`
     buttons=close('deselect')+btn('intel',icon('book')+' 탑 정보','secondary')+btn('build',full?'탑 수 제한':pad<0?'자리 선택':info.cost>g.gold?'불씨 부족':'건설 '+money('flame',info.cost),'primary',full||pad<0||g.gold<info.cost)
   } else if (pad!==-1){
     detail='<b>자리에 놓을 탑을 골라 주세요.</b>'
@@ -202,6 +217,7 @@ export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,sell
     detail=guide?'<b>빛나는 + 자리를 누르고 별빛탑을 골라 보세요.</b>':
       ready&&g.stage===1&&g.towers.length===1&&g.wave===0?'<b>탑을 더 세우거나 웨이브를 시작하세요.</b>':
       g.beacon&&!boss?`<b class="counter">${formation(g,waveIndex(g)).tip}</b>`:
+      trial?.towers.includes('prism')?prism?beamHint(g,prism):'<b>광선탑과 별빛탑 사이에 길을 두세요.</b>':
       trial?.charged?`<b>번개 표식 · ${['윗길','교차로','아랫길'][waveIndex(g)]}의 탑이 더 강해요.</b>`:
       trial?.needsFrost?'<b>서리로 늦춘 적만 별빛탑이 노려요.</b>':
       trial?.noUpgrade?'<b>새싹이가 갈라질 때 꽃불로 잡으세요.</b>':

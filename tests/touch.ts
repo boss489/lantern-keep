@@ -5,7 +5,7 @@ import { chromium } from 'playwright'
 import { orders } from './strategies'
 import { SAVE_KEY, type Profile } from '../src/profile'
 import { TOWERS } from '../src/engine'
-import type { TowerKind } from '../src/model'
+import { standardTowers } from '../src/model'
 
 const browser=await chromium.launch({headless:true})
 const context=await browser.newContext({isMobile:true,hasTouch:true,deviceScaleFactor:1,viewport:{width:390,height:844},locale:'ko-KR',timezoneId:'Asia/Seoul'})
@@ -84,6 +84,7 @@ try{
   assert.ok(await page.locator('.brand img').evaluate(el=>(el as HTMLImageElement).naturalWidth>0))
   await layouts(false)
   await tap('play');await shot('tutorial');await tap('guide-ok')
+  assert.equal(await el('tower:prism').count(),0)
   await layouts(true)
   for(const [w,h] of [[390,844],[844,390]]){
     await size(w,h)
@@ -170,8 +171,9 @@ try{
   await tap('import-ok')
   assert.equal((await load()).settings.sound,purchased.settings.sound)
   console.log('PASS mission once, training, purchases/ads all outcomes, equip, download and restore')
-  for(const k of Object.keys(TOWERS) as TowerKind[]){
+  for(const k of standardTowers){
     await tap('challenge');await tap('free:12')
+    assert.equal(await el('tower:prism').count(),0)
     await tap('tower:'+k);await tap('pad:4');await tap('build')
     const {cost}=TOWERS[k],price=Math.round(cost*.9)
     assert.equal((await current()).gold,285-cost)

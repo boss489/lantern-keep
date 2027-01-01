@@ -1,4 +1,5 @@
-export type TowerKind = 'star' | 'frost' | 'bloom' | 'volt' | 'bell'
+export const standardTowers = ['star','frost','bloom','volt','bell'] as const
+export type TowerKind = typeof standardTowers[number] | 'prism'
 export type EnemyKind = 'puff' | 'dash' | 'shell' | 'moth' | 'bud' | 'sage' | 'wisp' | 'crown' | 'tide' | 'eclipse'
 export type Mode = 'campaign' | 'free' | 'daily' | 'relay' | 'trial' | 'expedition'
 export type Skin = 'default' | 'rose' | 'moon' | 'jade'

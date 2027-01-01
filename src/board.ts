@@ -2,11 +2,11 @@ import { laneColors } from './scouting'
 import { lit } from './expedition'
 import { drawEnemy, drawKeep, drawTower } from './art'
 import { trialOf } from './trials'
-import { ENEMIES, range, waveIndex, STAGES, TOWERS } from './engine'
+import { beamWidth, inBeam, linksTo, ENEMIES, range, waveIndex, STAGES, TOWERS } from './engine'
 import { disk, glow, ground, type Ctx } from './landscape'
 import type { Effect, Game, Point, Skin, Stage, TowerKind } from './model'
 
-export const color = { star:'#ffcc57', frost:'#67edff', bloom:'#ff8eb0', volt:'#d19bff', bell:'#87f0a4',
+export const color = { star:'#ffcc57', frost:'#67edff', bloom:'#ff8eb0', volt:'#d19bff', bell:'#87f0a4', prism:'#58ffdb',
   boss:'#fe607f', spawn:'#c2acff', death:'#fff2b5', leak:'#ff593e', hit:'#ffedba', heal:'#60ff8f' }
 
 function ring(c:Ctx, x:number, y:number, radius:number, col:string, w=2) {
@@ -24,7 +24,7 @@ function spell(c:Ctx,fx:Effect) {
   const {x,y,kind,from,radius}=fx, a=Math.min(1,fx.age/fx.duration), col=color[kind]
   c.save();c.globalAlpha=1-a*a
   if(from) {
-    const tx=from.x, ty=from.y-12
+    const tx=from.x, ty=kind==='prism'?from.y:from.y-12
     c.beginPath(); c.moveTo(tx,ty)
     if(kind==='volt') {
       for(let j=1;j<9;j++) c.lineTo(tx+(x-tx)*j/9+7*Math.sin(j*67+a*4),ty+(y-ty)*j/9+7*Math.cos(j*56))
@@ -56,6 +56,31 @@ function spell(c:Ctx,fx:Effect) {
   c.restore()
 }
 
+// The tinted strip matches the round-ended hit area. Use a dashed core for
+// proposed links and keep the real links visible while the player shops.
+function ray(c:Ctx, a:Point, b:Point, width:number, ghost:boolean, time:number, roads?:Point[][]) {
+  c.save()
+  const line=new Path2D()
+  line.moveTo(a.x,a.y);line.lineTo(b.x,b.y)
+  c.strokeStyle=ghost?'#fff99755':'#3bffdf47';c.lineWidth=width;c.stroke(line)
+  if(roads){
+    // Mark the actual sections of road touched by the strip while planning.
+    for(const path of roads){
+      for(const p of path)if(inBeam(p,a,b,width))disk(c,p.x,p.y,3.5,'#cdfff4')
+    }
+  }
+  if(ghost)c.setLineDash([7,6])
+  c.strokeStyle='#12223eaa';c.lineWidth=5;c.stroke(line)
+  const light=c.createLinearGradient(a.x,a.y,b.x,b.y)
+  light.addColorStop(0,'#81ffed');light.addColorStop(.5,'#fbabff');light.addColorStop(1,'#fff08c')
+  c.strokeStyle=light;c.lineWidth=2.6;c.stroke(line)
+  if(!ghost){
+    const u=(time*.72)%1
+    disk(c,a.x+(b.x-a.x)*u,a.y+(b.y-a.y)*u,2.6,'#fff')
+  }
+  c.restore()
+}
+
 function pedestal(c:Ctx,pt:Point,selected:boolean,hint:boolean,t:number,empty:boolean) {
   const {x,y}=pt
   c.save(); c.translate(x,y);c.scale(1,.89)
@@ -83,7 +108,7 @@ const bolt = new Path2D('M-1 -10 L-8 2 H-2 L-4 11 L7 -3 H1 L5 -10 Z')
 
 // Draw once on a separate transparent layer. The trail disappears at wave start.
 // Number forks beyond their shared entrance, so the two signs never cover each other.
-function trails(stage:Stage) {
+function trails(stage:Stage,prismTrial:boolean) {
   const canvas=document.createElement('canvas')
   canvas.width=720;canvas.height=900
   const c=canvas.getContext('2d')!
@@ -95,7 +120,8 @@ function trails(stage:Stage) {
     const track=new Path2D()
     const arrows=new Path2D()
     let travel=0,next=80+i*28
-    const mark=stage.id===4?128:stage.id===6?150:37
+    // Keep the short route's number upstream of the first possible beam.
+    const mark=prismTrial&&i===0?92:stage.id===4?128:stage.id===6?150:37
     for(let n=1;n<points.length;n++){
       const pt=points[n],prev=points[n-1],dx=pt.x-prev.x,dy=pt.y-prev.y
       const length=Math.hypot(dx,dy)
@@ -138,14 +164,15 @@ export class Board {
   private preview:HTMLCanvasElement
   c:Ctx
   background:HTMLCanvasElement
-  constructor(canvas:HTMLCanvasElement,stage:number) {
+  constructor(canvas:HTMLCanvasElement,g:Game) {
     const scale=Math.min(2.5,Math.max(1.5,devicePixelRatio))
     canvas.width=360*scale;canvas.height=450*scale
     this.c=canvas.getContext('2d',{alpha:false})!
     this.c.scale(scale,scale)
     this.c.lineJoin=this.c.lineCap='round'
-    this.background=ground(STAGES[stage-1])
-    this.preview=trails(STAGES[stage-1])
+    const stage=STAGES[g.stage-1]
+    this.background=ground(stage)
+    this.preview=trails(stage,!!trialOf(g)?.towers.includes('prism'))
   }
   paint(g:Game,skin:Skin,t:number,selected:number,blueprint:TowerKind|null,guide:boolean) {
     const c=this.c,s=STAGES[g.stage-1]
@@ -182,11 +209,16 @@ export class Board {
     const castle=s.paths[0].at(-1)!
     const focused=g.towers.find(t=>t.pad===selected)
     const pt=s.pads[selected]
-    if (pt && (focused||blueprint)){
-      const k=focused?.kind||blueprint!
-      const r=range(g,focused||{kind:k,pad:selected,level:1,spent:TOWERS[k].cost,cd:0,shots:0})
+    const trial=trialOf(g)
+    const prism=trial?.towers.includes('prism')?g.towers.find(t=>t.kind==='prism'):undefined
+    const ghost=pt&&!focused&&blueprint&&!(blueprint==='prism'&&prism)?
+      {kind:blueprint,pad:selected,level:1,spent:TOWERS[blueprint].cost,cd:0,shots:0}:null
+    const selection=focused||ghost
+    if (selection){
+      const k=selection.kind
+      const r=range(g,selection)
       disk(c,pt.x,pt.y,r,color[k]+'28')
-      if(g.phase==='ready'){
+      if(g.phase==='ready'&&k!=='prism'){
         c.save()
         c.beginPath();c.arc(pt.x,pt.y,r,0,Math.PI*2);c.clip()
         for(const path of s.paths){
@@ -200,8 +232,23 @@ export class Board {
       c.save();c.setLineDash([5,4]);c.lineDashOffset=-t*12
       ring(c,pt.x,pt.y,r,color[k]);c.restore()
     }
-    for(const [i,point] of s.pads.entries())pedestal(c,point,selected===i,guide&&i===1,t,!g.towers.some(tw=>tw.pad===i))
-    const trial=trialOf(g)
+    const source=prism??(ghost?.kind==='prism'?ghost:null)
+    if(source) {
+      const from=s.pads[source.pad],width=beamWidth(source.level)
+      const roads=g.phase==='ready'?s.paths:undefined
+      for(const star of g.towers){
+        if(star.kind==='star'&&linksTo(g,source,star.pad))ray(c,from,s.pads[star.pad],width,!prism,t,roads)
+      }
+      if(ghost?.kind==='star'&&linksTo(g,source,selected))ray(c,from,pt,width,true,t,roads)
+    }
+    const showLinks=selection?.kind==='prism'||blueprint==='star'||(g.phase==='ready'&&!prism?.shots)
+    for(const [i,point] of s.pads.entries()){
+      const empty=!g.towers.some(tw=>tw.pad===i)
+      pedestal(c,point,selected===i,guide&&i===1,t,empty)
+      if(source&&empty&&i!==source.pad&&showLinks&&linksTo(g,source,i)){
+        ring(c,point.x,point.y,20,color.prism)
+      }
+    }
     for(const i of trial?.charged?.[waveIndex(g)]??[]) {
       const {x,y}=s.pads[i]
       ring(c,x,y,21+Math.sin(t*4),'#fff487',2.5)
@@ -220,8 +267,8 @@ export class Board {
         disk(c,dx,y+13,4,'#2e2440');disk(c,dx,y+13,2.5,'#ffe280')
       }
     }
-    if(pt&&!focused&&blueprint) {
-      c.globalAlpha=.68;drawTower(c,blueprint,pt.x,pt.y-10,47,1,t,skin);c.globalAlpha=1
+    if(ghost) {
+      c.globalAlpha=.68;drawTower(c,ghost.kind,pt.x,pt.y-10,47,1,t,skin);c.globalAlpha=1
     }
     for (const m of [...g.enemies].sort((a,b)=>a.y-b.y)) {
       const {x,y}=m, size=ENEMIES[m.kind].boss?53:29

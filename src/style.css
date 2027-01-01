@@ -268,8 +268,9 @@ article strong{font-size:15px}
 }
 
 .medal{display:inline-flex;vertical-align:middle;filter:drop-shadow(0 2px 2px #08142980)}
-.trial-tabs{grid-template-columns:repeat(4,1fr)}
+.trial-tabs{grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
 .trial-tabs small,.medal-guide span,#trial-meter span{display:flex;align-items:center;justify-content:center;gap:3px}
+.trial-tabs small{white-space:nowrap;gap:1px}
 .trial-brief{background:linear-gradient(120deg,#205259,#132641);border-color:#529d98}
 .trial-brief strong{display:block;margin-top:4px;font-size:14px;color:#aaf1dc}
 .medal-guide{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;align-items:center;
@@ -285,6 +286,8 @@ article strong{font-size:15px}
   .trial-brief h2{font-size:17px}
   .trial-brief strong,.trial-brief p,.medal-guide{font-size:12px}
   .trial-tabs small{font-size:11px}
+  .trial-goal p{margin-top:6px;font-size:12px}
+  .trial-goal .wide{margin-top:6px}
   #trial-meter{font-size:12px;gap:1px}
 }
 #trial-meter{width:100%}
@@ -409,6 +412,7 @@ div.frontier{flex-direction:column;justify-content:center}
 .library .tabs{margin:0 0 9px}
 .library .tabs button{padding:4px;min-height:44px}
 .gallery{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.gallery.tower-gallery{grid-template-columns:repeat(3,1fr)}
 .gallery button{position:relative;flex-direction:column;gap:0;font-size:12px;border:1px solid #506b84;
   border-radius:12px;background:#0d2138;padding:4px 0}
 .gallery .viewing{border-color:#ffe39a;background:linear-gradient(#6d5046,#393145);box-shadow:inset 0 0 0 1px #faac51}
@@ -466,8 +470,7 @@ div.frontier{flex-direction:column;justify-content:center}
 #details:has(>strong)>:not(strong){display:none}
 #command button.preview{padding-inline:0}
 .preview small{white-space:nowrap}
-.sheet:has(.library){height:min(100%,550px)}
-.sheet:has(.gallery :where(button:nth-child(6))){height:min(100%,630px)}
+.sheet:has(.library){height:min(100%,650px)}
 @container(max-height:335px){
   .stopname{top:calc(100% + 4px);font-size:11px}
   .stopname .stars{margin-top:-2px}
