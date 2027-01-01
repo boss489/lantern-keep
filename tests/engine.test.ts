@@ -523,3 +523,26 @@ test('시간등 저장 검증에서 잘못된 횟수와 남은 시간, 분열 �
     { used: true, left: 1, buds: [{ path: 10, distance: -1 }] },
   ]) assert.equal(validGame({ ...g, light }), false)
 })
+
+test('등딱지의 마지막 피해는 남은 생명까지만 세고 같은 틱에 도착한 적은 중복 집계하지 않는다',()=>{
+  const g=arena()
+  g.life=1
+  target(g,'shell').distance=2000
+  target(g,'puff').distance=2000
+  step(g,.02)
+  assert.deepEqual(g.waveLoss?.hits,[{path:0,kind:'shell',life:1}])
+  assert.ok(validGame(g))
+})
+
+test('보스가 빼앗은 생명과 이전 웨이브의 피해를 구분한다',()=>{
+  const g=arena()
+  target(g,'puff').distance=2000
+  step(g,.02)
+  assert.equal(g.life,8)
+  assert.equal(Object.hasOwn(g,'waveLoss'),false)
+  assert.ok(choose(g,'power')&&startWave(g))
+  target(g,'crown').distance=2000
+  step(g,.02)
+  assert.deepEqual(g.waveLoss?.hits,[{path:0,kind:'crown',life:8}])
+  assert.ok(validGame(g))
+})

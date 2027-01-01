@@ -1,5 +1,5 @@
 import { placementReach } from './coverage'
-import { scout, threats, towerCue } from './scouting'
+import { laneColors, reviewLoss, scout, threats, towerCue } from './scouting'
 import { drawEnemy, drawKeep, drawTower } from './art'
 import { STAGES, TOWERS, ENEMIES, PERKS, atTowerLimit, bellCovers, sheltered, fogClock, beamWidth, linksTo, damage, interval, nextTarget, minimumRange, range, upgradeCost, refund, waveIndex } from './engine'
 import { BLIND_RADIUS, FOG_PENALTY, trialOf, medalRank, medalNames, TRIALS } from './trials'
@@ -197,7 +197,7 @@ function reachLine(g: Game, t: Tower, proposed: boolean) {
   if(!lanes)return ''
   const percent=(n:number,total:number)=>Math.round(100*n/total)
   const totals=lanes.reduce((sum,lane)=>({length:sum.length+lane.length,additional:sum.additional+lane.additional}),{length:0,additional:0})
-  const parts=lanes.map((lane,i)=>'<span style="color:'+(['#85f6ee','#ffdf81','#ffc1f5'][i])+'">'+(lanes.length===1?'':(i+1)+'길 ')+percent(lane.direct,lane.length)+'%</span>').join(' · ')
+  const parts=lanes.map((lane,i)=>'<span style="color:'+laneColors[i]+'">'+(lanes.length===1?'':(i+1)+'길 ')+percent(lane.direct,lane.length)+'%</span>').join(' · ')
   const extra=proposed?' · <em>신규 +'+percent(totals.additional,totals.length)+'%p</em>':''
   return '<small class="range-info" title="직접 사거리 비율 · 실제 공격 가능 여부와는 다름">직접 사거리 '+parts+extra+'</small>'
 }
@@ -285,8 +285,42 @@ export function perks(g:Game) {
     <div class="row center">${money('heart',g.life+'/'+g.maxLife)}${money('flame',g.gold)}</div>`
 }
 
+// Keep route numbers, colors and orientation identical to the scouting sheet.
+export function laneMap(g: Game, i: number) {
+  const paths = STAGES[g.stage-1].paths, from = paths[i][0], color = laneColors[i]
+  const lines=paths.map(points=>points.map((p,i)=>(i?'L':'M')+Math.round(p.x)+' '+Math.round(p.y)).join(''))
+  const castle=paths[0].at(-1)!
+  return `<svg viewBox="-20 -20 400 490" width="46" height="56" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path d="${lines.join('')}" stroke="#415371" stroke-width="24"/>
+        <path d="${lines[i]}" stroke="${color}" stroke-width="24"/>
+        <circle cx="${from.x}" cy="${from.y}" r="19" fill="#fff8c8"/>
+        <path d="M-30 24V-9L0 -34 30 -9V24Z" transform="translate(${castle.x} ${castle.y})" fill="#ffc561" stroke="#ffeec6" stroke-width="9"/>
+      </svg>`
+}
+
+export function lossCard(g: Game, fallback: string) {
+  const review = reviewLoss(g)
+  if (!review) return { foe: undefined, html: `<p class="tip">${fallback}</p>` }
+  const { damage, path, partial, foes, count, tower, hint, placed, inRange } = review
+  const lanes = damage.map((n,i) =>
+    `<span style="color:${laneColors[i]}">${i+1}번 길 ${n?'−'+n:0}</span>`).join('')
+  const names = foes.map(r => ENEMIES[r.kind].name+' ×'+r.count).join(' · ')
+  const status = placed ? `이 길에 닿는 ${TOWERS[tower].name} ${inRange}/${placed}기` : TOWERS[tower].name+' 미배치'
+  const html = `<section class="review routes">
+    <small>웨이브 ${g.wave} · ${partial?'이어하기 후 ':''}잃은 생명</small>
+    <div class="loss-lanes">${lanes}</div>
+    <div class="route" style="--lane:${laneColors[path]}">
+      ${laneMap(g,path)}
+      <div><strong>${path+1}번 길 · ${count}마리 통과</strong><small>${names}</small></div>
+    </div>
+    <div class="advice">${art(tower,38)}<div><small>종료 시점 · ${status}</small>${hint}</div></div>
+  </section>`
+  return { foe: foes[0].kind, html }
+}
+
 export function result(g:Game,prize:{coins:number;gems:number;stars:number;first:boolean},p:Profile,previousBest:number){
   const won=g.phase==='won',story=g.mode==='campaign'
+  const loss=won?null:lossCard(g,STAGES[g.stage-1].tip)
   const goal=campaignGoal(p), best=story?p.stars[g.stage-1]:0
   const improve=story&&won&&previousBest>0&&best>previousBest
   const replay=story&&won&&goal.kind==='perfect'&&best<3
@@ -296,7 +330,7 @@ export function result(g:Game,prize:{coins:number;gems:number;stars:number;first
   const title=won?(story&&g.stage===12&&prize.first?'왕국에 빛이 돌아왔어요':'방어 성공'):'등불이 꺼졌어요'
   return `<div class="center result">
     <small>${modeName[g.mode]} · ${stageNo(g.stage)} ${STAGES[g.stage-1].name}</small>
-    ${art(won?'keep':'puff',100)}
+    ${art(won?'keep':loss?.foe??'puff',100)}
     <h1>${title}</h1>
     ${won?`<div class="stars">${stars(g.stars)}</div><div class="row center">${money('coin','+'+prize.coins)}${money('gem','+'+prize.gems)}</div>`:''}
     <p>웨이브 ${g.wave} · 처치 ${g.kills} · 남은 생명 ${g.life}</p>
@@ -306,7 +340,7 @@ export function result(g:Game,prize:{coins:number;gems:number;stars:number;first
     ${story&&previousBest?'<small class="best-record">'+(improve?'최고 기록 '+previousBest+'→'+best+' · 추가 코인 +'+(best-previousBest)*10:'최고 별 '+best+'개 유지')+'</small>':''}
     ${story&&won&&goal.kind!=='advance'?'<p class="mastery-result">완벽 방어 '+goal.perfect+'/12 · 별 '+goal.stars+'/36'+(goal.kind==='complete'?' · 모두 달성':'')+'</p>':''}
     ${available&&!reward?'<small class="best-record">이 장 완벽 방어 보상 · 업적에서 받기</small>':''}
-    ${!won?`<p class="tip">${STAGES[g.stage-1].tip}</p>`:''}
+    ${loss?.html??''}
     ${next?btn('next',(goal.kind==='perfect'?'별 3개 목표 '+stageNo(goal.stage):'다음 스테이지')+' '+icon('next'),'primary wide'):''}
     ${reward?btn('campaign-awards',icon('trophy')+' 완벽 방어 보상 보기','primary wide'):''}
     <div class="row">${btn('home',icon('map')+' 지도','secondary')+btn('retry',icon('retry')+(replay?' 별 3개 재도전':' 재도전'),won&&!replay?'secondary':'primary')}</div>

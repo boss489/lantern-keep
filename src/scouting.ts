@@ -1,3 +1,4 @@
+import { placementReach } from './coverage'
 import { arrivalPath, arrivalShield, ENEMIES, STAGES, waveIndex } from './engine'
 import { stageFor } from './relay'
 import { formation } from './expedition'
@@ -51,4 +52,59 @@ export function towerCue(kind: TowerKind, { wave, shield }: ReturnType<typeof sc
     case 'bell': return '공속 지원'
     case 'prism': return '별빛탑 연결'
   }
+}
+
+// Trial restrictions take precedence over general codex matchups.
+function counter(g: Game, foe: EnemyKind): [TowerKind, string] {
+  const trial = trialOf(g)
+  if (trial?.hunt && !g.towers.some(t => t.focus === 'sage'))
+    return ['star', '별빛탑을 누르고 ‘술사 우선’으로 바꿔 치유부터 막아 보세요.']
+  if (trial?.needsFrost) return ['frost', '서리탑으로 먼저 늦춰야 별빛탑이 공격해요. 두 탑의 사거리를 겹쳐 보세요.']
+  if (trial?.fog) return ['star', '종루의 초록 테두리 안에 별빛탑을 세우면 안개가 껴도 사거리가 그대로예요.']
+  if (trial?.charged) return ['volt', '이번 웨이브에 번개 표식이 켜지는 자리에 번개탑을 세우면 공격력이 두 배예요.']
+  if (trial?.towers.includes('prism')) return ['star', '광선탑과 별빛탑을 이 길 양쪽에 세워 광선이 길을 가로지르게 해 보세요.']
+  if (trial?.escort) return foe === 'guard' || !g.towers.some(t => t.kind === 'frost')
+    ? ['frost', '입구에 서리탑을 세워 파수꾼이 방패를 펼치기 전에 맞히세요.']
+    : ['volt', '서리탑 뒤에 번개탑을 세워 남은 방패를 깨 보세요.']
+  if (trial?.blind) return foe === 'shell'
+    ? ['star', '별빛탑의 노란 띠로 등딱지를 노리고 붉은 원 안은 꽃불탑으로 지켜 보세요.']
+    : ['bloom', '별빛탑이 쏠 수 없는 붉은 원 안쪽 길을 꽃불탑으로 막아 보세요.']
+  if (trial?.limit) return ['star', '두 길이 만나는 굽이에 별빛탑을 세우고 그 탑부터 강화해 보세요.']
+  if (trial?.noUpgrade) return ['bloom', '서리탑으로 적을 모은 뒤 꽃불탑 여러 기로 한꺼번에 공격해 보세요.']
+  if (foe === 'crown') return ['star', '꽃불탑으로 소환된 무리를 정리하고 별빛탑으로 사슴왕을 노려 보세요.']
+  if (foe === 'eclipse') return ['star', '포효에 한꺼번에 멈추지 않도록 별빛탑을 길 앞뒤에 나눠 세워 보세요.']
+  if (arrivalShield(g,g.wave,foe)) return ['volt', '방패에 세 배의 피해를 주는 번개탑을 입구에 세워 보세요.']
+  if (trial?.hunt && foe === 'dash') return ['bloom', '별빛탑이 술사를 노리는 동안 꽃불탑으로 깡총이 무리를 막아 보세요.']
+  if (foe === 'puff') return ['bloom', '굽이에 꽃불탑을 세워 몽실이 무리를 한꺼번에 맞혀 보세요.']
+  if (foe === 'shell') return ['star', '등딱지는 생명을 두 개씩 깎아요. 갑옷을 무시하는 별빛탑을 굽이에 세워 보세요.']
+  return [threats[foe].tower, threats[foe].hint]
+}
+
+export function reviewLoss(g: Game) {
+  if (g.phase !== 'lost' || !g.waveLoss?.hits.length) return
+  const { hits, partial } = g.waveLoss
+  const damage = STAGES[g.stage - 1].paths.map(() => 0)
+  for (const h of hits) damage[h.path] += h.life
+  // Prefer the fatal route on ties. A boss ends the run even at one life.
+  const last = hits.at(-1)!
+  const worst = Math.max(...damage)
+  const path = ENEMIES[last.kind].boss || damage[last.path] === worst ? last.path : damage.indexOf(worst)
+  const lane = hits.filter(h => h.path === path)
+  const groups = new Map<EnemyKind, { kind: EnemyKind; count: number; life: number }>()
+  for (const h of lane) {
+    const group = groups.get(h.kind) ?? { kind: h.kind, count: 0, life: 0 }
+    group.count++
+    group.life += h.life
+    groups.set(h.kind, group)
+  }
+  const foes = [...groups.values()].sort((a,b) =>
+    Number(!!ENEMIES[b.kind].boss) - Number(!!ENEMIES[a.kind].boss) || b.life - a.life || b.count - a.count)
+  const [tower, advice] = counter(g, foes[0].kind)
+  const placed = g.towers.filter(t => t.kind === tower)
+  // Only direct range at defeat. Splash, beams and actual shots are separate.
+  const inRange = placed.filter(t => (placementReach(g,t)?.[path].direct ?? 0) > 0)
+  const hint = !trialOf(g) && tower === 'frost' && inRange.length
+    ? '서리탑과 별빛탑의 사거리를 겹쳐 느려진 적을 집중 공격해 보세요.' : advice
+  return { damage, path, partial, foes, count: lane.length, tower, hint,
+    placed: placed.length, inRange: inRange.length }
 }

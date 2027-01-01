@@ -32,6 +32,7 @@ export interface Game {
   towers:Tower[]; enemies:Enemy[]; effects:Effect[]; perks:string[]; choices:string[]
   seen:EnemyKind[]; built:TowerKind[]; upgrades:number; kills:number; bosses:number
   spawned:number; nextSpawn:number; nextId:number; remainder:number
+  waveLoss?: { partial:boolean; hits:{ path:number; kind:EnemyKind; life:number }[] }
   spent?:number // Trial construction and upgrade costs, before resale refunds.
   beacon?: { lower:boolean; cooldown:number; storms:number[] }
   light?:{ used:boolean; left:number; buds?:Pick<Enemy,'path'|'distance'>[] }

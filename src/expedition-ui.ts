@@ -1,6 +1,6 @@
 import { BONUS, GATES, START, STORMS, STORM_HEALTH, SUPPLY, WATCHES, cleared, formation, supplies } from './expedition'
 import { ENEMIES, waveIndex } from './engine'
-import { art, btn, close, money, perkButton } from './ui'
+import { art, btn, close, lossCard, money, perkButton } from './ui'
 import { beacon, icon } from './icons'
 import type { Profile } from './profile'
 import type { Game } from './model'
@@ -76,16 +76,17 @@ export function expeditionIntel(g: Game) {
 
 export function expeditionResult(g: Game, p: Profile, prize: {coins:number;gems:number}) {
   const won = g.phase === 'won', f = formation(g,g.wave-1)
+  const loss = won ? null : lossCard(g,f.tip)
   const storms = g.beacon!.storms.filter(n => n <= cleared(g)).length
   return `<div class="center result">
     <small>등대 원정 · 쌍둥이 등대</small>
-    ${won ? beacon(86) : art(f.wave.find(k => ENEMIES[k].boss) ?? f.wave[0],80)}
+    ${won ? beacon(86) : art(loss?.foe ?? f.wave[0],80)}
     <h1>${won ? '등대 원정 완주' : '등불이 꺼졌어요'}</h1>
     ${track(g)}
     <strong>${cleared(g)}/${total}웨이브 방어 · 폭풍 ${storms}/${STORMS}</strong>
     <p>생명 ${g.life}/9 · 처치 ${g.kills} · ${g.time.toFixed(2)}초</p>
     ${won ? `<div class="row center">${money('coin','+'+prize.coins)}${prize.gems ? money('gem','+'+prize.gems) : ''}</div>` :
-      `<p class="tip">${f.name} · ${f.tip}</p>`}
+      loss?.html}
     ${records(p)}
     ${btn('retry',icon('retry')+' 무료 재도전','primary wide')}
     ${btn('home',icon('map')+' 지도','secondary wide')}

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createGame, ENEMIES, STAGES, startWave, step, TOWERS } from '../src/engine'
-import { firstEncounter, laneColors, scout, threats, towerCue } from '../src/scouting'
-import { TRIALS } from '../src/trials'
-import { WATCHES } from '../src/expedition'
+import { build, validGame, createGame, ENEMIES, STAGES, startWave, step, TOWERS } from '../src/engine'
+import { reviewLoss, firstEncounter, laneColors, scout, threats, towerCue } from '../src/scouting'
+import { TRIALS, trialOf } from '../src/trials'
+import { CREW, WATCHES } from '../src/expedition'
 import { ARENAS, stageFor } from '../src/relay'
 import type { EnemyKind, Game, Mode } from '../src/model'
 
@@ -114,4 +114,74 @@ test('물결 호위대는 방패 없이 출발하고 호위 경로와 두 가지
     assert.equal(towerCue('volt',report),'방패 ×3')
     assert.equal(towerCue('frost',report),'방패 차단')
   }
+})
+
+test('끝난 웨이브의 실제 생명 피해와 길별 통과 수를 복원하고 마지막 적과 피해가 큰 길을 구분한다',()=>{
+  const g=game(3,'trial')
+  assert.ok(build(g,0,'star')&&startWave(g))
+  step(g,10)
+  assert.deepEqual(g.waveLoss,{partial:false,hits:[{path:1,kind:'dash',life:1}]})
+  assert.equal(reviewLoss(g),undefined)
+  const copy:Game=JSON.parse(JSON.stringify(g))
+  assert.ok(validGame(copy))
+  step(copy,60)
+  step(g,60)
+  assert.deepEqual(copy,g)
+  assert.ok(validGame(g))
+  const snapshot=structuredClone(g)
+  const r=reviewLoss(g)!
+  assert.equal(g.waveLoss!.hits.at(-1)!.path,0)
+  assert.deepEqual([r.damage,r.path,r.count,r.tower,r.placed,r.inRange],[[4,5],1,4,'star',1,0])
+  assert.deepEqual(r.foes.map(f=>[f.kind,f.count,f.life]),[['dash',2,2],['shell',1,2],['puff',1,1]])
+  assert.deepEqual(g,snapshot)
+})
+
+test('이전 버전 전투에서 이어하기 전 피해는 추정하지 않으며 잘못된 통과 기록은 거부한다',()=>{
+  const g=game(3,'trial')
+  assert.ok(build(g,0,'star')&&startWave(g))
+  step(g,10)
+  delete g.waveLoss
+  assert.ok(validGame(g))
+  step(g,60)
+  assert.ok(validGame(g))
+  const r=reviewLoss(g)!
+  assert.equal(r.partial,true)
+  assert.deepEqual(r.damage,[4,4])
+  assert.equal(r.path,0)
+  assert.equal(r.inRange,1)
+  const hit=g.waveLoss!.hits[0]
+  for (const invalid of [null,{...hit,path:2},{...hit,kind:'bad'},{...hit,life:0},{...hit,life:2}]) {
+    assert.equal(validGame({...g,waveLoss:{partial:true,hits:[invalid]}}),false)
+  }
+  assert.equal(validGame({...g,waveLoss:{partial:true,hits:Array(10).fill(hit)}}),false)
+  delete g.waveLoss
+  assert.ok(validGame(g))
+  assert.equal(reviewLoss(g),undefined)
+})
+
+test('무료 시련 9종과 각 모드에서 실제로 쓸 수 있는 탑만 추천한다',()=>{
+  for(const g of [...TRIALS.map(t=>game(t.id,'trial')),game(8,'expedition'),game(12,'daily',1),
+    game(1,'free'),game(1,'campaign'),...ARENAS.map(a=>game(a.id,'relay'))]){
+    startWave(g)
+    step(g,100)
+    assert.ok(validGame(g))
+    const r=reviewLoss(g)!
+    assert.equal(r.damage.reduce((a,b)=>a+b),g.maxLife)
+    assert.ok((trialOf(g)?.towers??CREW).includes(r.tower))
+    if(g.mode==='relay'&&g.stage===8)assert.equal(r.tower,'volt')
+    if(g.stage===7)assert.match(r.hint,/술사 우선/)
+  }
+})
+
+test('보스가 성에 닿으면 다른 길의 피해가 더 커도 보스 경로를 먼저 보여 준다',()=>{
+  const g=game(8,'relay')
+  g.phase='lost'
+  g.wave=2
+  g.life=0
+  g.waveLoss={partial:false,hits:[
+    {kind:'shell',path:1,life:2},{kind:'shell',path:1,life:2},{kind:'shell',path:1,life:2},
+    {kind:'puff',path:0,life:1},{kind:'tide',path:0,life:2},
+  ]}
+  const r=reviewLoss(g)!
+  assert.deepEqual([r.damage,r.path,r.foes[0].kind,r.tower],[[3,6],0,'tide','volt'])
 })

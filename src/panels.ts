@@ -6,7 +6,7 @@ import { canUseBell, campaignGoal, missions, trainCost, PRODUCTS, today } from '
 import { ARENAS, GIFTS, arenaFor, nextLeg, stageFor, totalCs, totalStars } from './relay'
 import { TRIALS, trialOf, medalNames, type TrialRecord } from './trials'
 import { icon, medal, stars } from './icons'
-import { btn, close, money, art, towerKeys, towerList, stageNo, dailyMap, battleLabel, perkButton, shortcuts, weather } from './ui'
+import { laneMap, lossCard, btn, close, money, art, towerKeys, towerList, stageNo, dailyMap, battleLabel, perkButton, shortcuts, weather } from './ui'
 import { TOWERS, ENEMIES, STAGES, PERKS, waveIndex, startingGold, arrivalPath, fogClock, roarForecast } from './engine'
 import type { Game, EnemyKind, TowerKind, Training } from './model'
 
@@ -39,11 +39,9 @@ export function intro(skin:Profile['skin']) {
 // Separate silhouettes keep crossings and shared entrances legible at a glance.
 function routeChart(g:Game) {
   const {lanes,wave,group,shield,boss,lead}=scout(g)
-  const paths=STAGES[g.stage-1].paths,index=waveIndex(g)
-  const lines=paths.map(points=>points.map((p,i)=>(i?'L':'M')+Math.round(p.x)+' '+Math.round(p.y)).join(''))
-  const castle=paths[0].at(-1)!
+  const index=waveIndex(g)
   const rows=lanes.map((lane,i)=>{
-    const from=paths[i][0],color=laneColors[i]
+    const color=laneColors[i]
     const figures=[...new Set(lane)].map(k=>{
       const count=lane.filter(x=>x===k).length
       return `<span aria-label="${ENEMIES[k].name} ${count}마리">${art(k,28)}×${count}</span>`
@@ -52,12 +50,7 @@ function routeChart(g:Game) {
       lane.includes('guard')?'파수꾼 '+lane.filter(k=>k==='guard').length+'마리':
       g.mode==='relay'&&g.stage===12&&i!==2?'부하 속도 +25%':''
     return `<div class="route" style="--lane:${color}">
-      <svg viewBox="-20 -20 400 490" width="46" height="56" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
-        <path d="${lines.join('')}" stroke="#415371" stroke-width="24"/>
-        <path d="${lines[i]}" stroke="${color}" stroke-width="24"/>
-        <circle cx="${from.x}" cy="${from.y}" r="19" fill="#fff8c8"/>
-        <path d="M-30 24V-9L0 -34 30 -9V24Z" transform="translate(${castle.x} ${castle.y})" fill="#ffc561" stroke="#ffeec6" stroke-width="9"/>
-      </svg>
+      ${laneMap(g,i)}
       <div><strong>${i+1}번 길 · ${lane.length}마리</strong> ${warning}
         <div class="lineup">${figures}</div>
       </div></div>`
@@ -300,10 +293,11 @@ export function relay(p:Profile,selected=nextLeg(p.relay),back='challenge') {
 
 export function relayResult(g:Game,p:Profile,coins:number) {
   const arena=arenaFor(g.stage)!, won=g.phase==='won', r=p.relay
+  const loss=won?null:lossCard(g,arena.tip)
   const complete=won&&r?.legs.length===ARENAS.length
   return `<div class="center result">
     <small>${battleLabel(g)} · ${arena.name}</small>
-    ${art(complete?'keep':arena.boss,88)}
+    ${art(complete?'keep':loss?.foe??arena.boss,88)}
     <h1>${complete?'보스 연전 완주':won?'방어 성공':'등불이 꺼졌어요'}</h1>
     ${won&&r?`<div class="stars">${stars(g.stars)}</div>
       ${money('coin','+'+coins)} · 생명 ${g.life}/${g.maxLife} · ${seconds(r.legs.at(-1)!.cs)}
@@ -311,7 +305,7 @@ export function relayResult(g:Game,p:Profile,coins:number) {
       ${complete?records(r):'<p>다음 전투부터 이어갈 수 있어요.</p>'}
       ${btn('relay',complete?'새 연전 준비':'다음 상대 · '+ENEMIES[ARENAS[nextLeg(r)].boss].name+icon('next'),'primary wide')}`:
       `<p>웨이브 ${g.wave} · 처치 ${g.kills} · 연전 ${nextLeg(r)}승</p>
-       <p class="tip">${arena.tip}</p><p>${ENEMIES[arena.boss].description}</p>
+       ${loss?.html??''}
        ${btn('retry',icon('retry')+' 이번 전투 재도전','primary wide')}
        ${nextLeg(r)?btn('relay','축복 다시 고르기','secondary wide'):''}`}
     ${btn('home',icon('map')+' 지도','secondary wide')}
@@ -352,15 +346,16 @@ export function trials(p:Profile,stage?:number,back='challenge') {
 
 export function trialResult(g:Game,p:Profile,prize:{coins:number;gems:number}) {
   const t=trialOf(g)!,won=g.phase==='won'
+  const loss=won?null:lossCard(g,t.tip)
   return `<div class="center result">
     <small>${t.name} · 웨이브 ${g.wave}/${t.waves.length}</small>
-    ${won?medal(g.stars,84):art('puff',84)}
+    ${won?medal(g.stars,84):art(loss?.foe??'puff',84)}
     <h1>${won?medalNames[g.stars]+' 획득':'등불이 꺼졌어요'}</h1>
     ${won?`<div class="row center">${money('coin','+'+prize.coins)}
       ${prize.gems?'최고 등급 갱신 '+money('gem','+'+prize.gems):''}</div>`:''}
     <p>생명 ${g.life}/${g.maxLife} · 쓴 불씨 ${g.spent}/${t.par} · 처치 ${g.kills}</p>
     ${trialBest(p.trials?.[t.id])}
-    ${!won?`<p class="tip">${t.tip}</p>`:g.stars<3?medalGuide(t.par):''}
+    ${loss?loss.html:g.stars<3?medalGuide(t.par):''}
     ${btn('retry',icon('retry')+' 무료 재도전','primary wide')}
     <div class="row">${btn('home',icon('map')+' 지도','secondary')+btn('trials:'+g.stage,'시련 선택','secondary')}</div>
   </div>`

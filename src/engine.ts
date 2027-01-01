@@ -143,6 +143,7 @@ export function startWave(g: Game): boolean {
   if (g.phase !== 'ready' || g.wave >= stageFor(g).waves.length) return false
   g.phase = 'wave'
   g.wave++
+  g.waveLoss = { partial: false, hits: [] }
   g.spawned = g.nextSpawn = 0
   g.effects = []
   if (g.light) g.light = { used: false, left: 0 }
@@ -268,12 +269,21 @@ export function roarForecast(g: Game) {
   return { origin, pads, towers, seconds, remaining: dragon.ability / ROAR_WARNING }
 }
 
+const lifeLost = (kind: EnemyKind, life: number) =>
+  ENEMIES[kind].boss ? life : Math.min(life, kind === 'shell' ? 2 : 1)
+
 function move(g: Game, e: Enemy) {
   const spec = ENEMIES[e.kind]
   const { total } = routes[g.stage - 1][e.path]
   advance(g, e, total)
   if (e.distance >= total) {
-    g.life = Math.max(0, g.life - (spec.boss ? g.life : e.kind === 'shell' ? 2 : 1))
+    const life = lifeLost(e.kind, g.life)
+    if (life) {
+      // An older mid-wave save can only describe damage after it was resumed.
+      const loss = g.waveLoss ??= { partial: true, hits: [] }
+      loss.hits.push({ path: e.path, kind: e.kind, life })
+      g.life -= life
+    }
     e.hp = 0
     effect(g, 'leak', e, { radius: 32, text: spec.boss ? '함락' : e.kind === 'shell' ? '−2' : '−1', duration: 0.55 })
     return
@@ -475,6 +485,7 @@ function tick(g: Game) {
   if (!g.life) {
     g.phase = 'lost'
   } else if (!g.enemies.length && !g.light?.buds?.length && g.spawned === wave.length) {
+    delete g.waveLoss
     if (g.wave === (front ? WATCHES.length : stage.waves.length)) {
       g.phase = 'won'
       g.stars = g.mode === 'trial' ? medalRank(g) : g.life === g.maxLife ? 3 : g.life >= Math.ceil(g.maxLife / 2) ? 2 : 1
@@ -536,6 +547,18 @@ export function validGame(value: unknown): value is Game {
     (gifted && !GIFTS.includes(g.perks[0])) ||
     g.perks.length !== Number(gifted) + (g.phase === 'ready' ? g.wave : g.wave - 1))) return false
   const trial = trialOf(g)
+  if (g.waveLoss !== undefined) {
+    const loss = g.waveLoss
+    if (!loss || (g.phase !== 'wave' && g.phase !== 'lost') || typeof loss.partial !== 'boolean' ||
+      !Array.isArray(loss.hits) || loss.hits.length > g.maxLife) return false
+    let life = g.life
+    for (let i = loss.hits.length - 1; i >= 0; i--) {
+      const h = loss.hits[i]
+      if (!h || !integer(h.path, stage.paths.length - 1) || !g.seen.includes(h.kind) ||
+        !integer(h.life, g.maxLife - life) || !h.life || h.life !== lifeLost(h.kind, life + h.life)) return false
+      life += h.life
+    }
+  }
   if (trial && (g.light !== undefined || g.training.power || g.training.life || g.training.gold ||
     !integer(g.spent!, 10000) || g.bosses || !g.built.every(k => trial.towers.includes(k)) ||
     ![...g.choices, ...g.perks].every(k => GIFTS.includes(k)) || g.spawned % trial.group ||

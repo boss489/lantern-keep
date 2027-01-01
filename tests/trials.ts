@@ -63,7 +63,12 @@ async function play(browser:Browser, index:number) {
       }
       assert.ok((await page.locator('.sheet').innerText()).includes(t.tip))
       await tap('close')
-      if(!i&&!index){
+      if(!i&&(!index||t.id===3)){
+        if(t.id===3){
+          // This star can only reach route 1. Route 2 loses more life,
+          // although the final shell arrives on route 1.
+          await tap('pad:0');await tap('tower:star');await tap('build')
+        }
         if(t.fog){
           // Try the lower road alone before defending the shared stairs.
           await tap('pad:0');await tap('tower:bell');await tap('build')
@@ -93,8 +98,36 @@ async function play(browser:Browser, index:number) {
         } else await fast()
         await tap('wave')
         if(t.escort){await page.waitForTimeout(1530);await capture('escort-cast')}
+        if(t.id===3){
+          await page.locator('#life').filter({hasText:'8/9'}).waitFor()
+          await tap('pause')
+          const checkpoint=(await read()).game!
+          assert.ok(checkpoint.waveLoss?.hits.length)
+          await reload('restart')
+          assert.deepEqual((await read()).game,checkpoint)
+          await tap('close');await fast()
+        }
         await button('retry').waitFor()
+        const review=page.locator('.review')
+        await review.waitFor()
+        const suggested=await review.locator('canvas').getAttribute('data-art')
+        assert.ok(t.towers.some(k=>k===suggested))
+        if(t.id===3){
+          assert.deepEqual(await review.locator('.loss-lanes span').allInnerTexts(),['1번 길 −4','2번 길 −5'])
+          const text=await review.innerText()
+          assert.match(text,/2번 길 · 4마리 통과/)
+          assert.match(text,/깡총이 ×2 · 등딱지 ×1 · 몽실이 ×1/)
+          assert.match(text,/이 길에 닿는 별빛탑 0\/1기/)
+          assert.doesNotMatch(text,/이어하기 후/)
+          log(text.replaceAll('\n',' '))
+          const height=index?568:844
+          await page.setViewportSize({width:height,height:width})
+          await capture('loss-landscape')
+          assert.ok(await button('retry').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight))
+          await page.setViewportSize({width,height})
+        }
         await capture('loss')
+        assert.ok(await button('retry').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight))
         const loss=await read()
         assert.deepEqual([loss.stats.losses,loss.coins,loss.gems,loss.trials],[1,0,0,undefined])
         await tap('retry')
@@ -247,6 +280,7 @@ async function play(browser:Browser, index:number) {
         }
       }
       await button('retry').waitFor()
+      assert.equal(await page.locator('.review').count(),0)
       await capture('result-'+t.id)
       const p=await read()
       assert.equal(p.game,null)
@@ -264,6 +298,17 @@ async function play(browser:Browser, index:number) {
       if(t.escort){
         assert.ok(p.seen.includes('guard'))
         assert.equal(r.bestSpent,index?445:420)
+      }
+      if(t.id===3&&plans.length===1){
+        await tap('retry');await fast();await tap('wave')
+        await button('retry').waitFor()
+        assert.match(await page.locator('.review').innerText(),/별빛탑 미배치/)
+        assert.match(await page.locator('.result').innerText(),/최고 금메달/)
+        await capture('retained')
+        await reload('play')
+        const after=await read()
+        assert.deepEqual([after.trials,after.coins,after.gems,after.stats.losses],[p.trials,p.coins,p.gems,p.stats.losses+1])
+        log('another defeat and reload kept gold, best spend, wins and balances')
       }
       if(i+1<plans.length) await tap('trials:'+t.id)
     }
