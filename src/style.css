@@ -104,7 +104,8 @@ nav .ready::after{content:"";position:absolute;top:0;right:calc(50% - 19px);back
 .deck{padding-bottom:13px;border-top:1px solid #8a886f}
 #tactic{display:none}
 .skill{color:#ffe8aa;background:linear-gradient(#635299,#3a346b);border-color:#a392dc}
-#details{display:flex;min-height:32px;align-items:center;justify-content:center;gap:7px;color:#d9eef1;font-size:13px}
+/* Reserve both lines so a preview never moves the field under the finger. */
+#details{display:flex;min-height:34px;align-items:center;justify-content:center;gap:7px;color:#d9eef1;font-size:13px}
 #details b{color:var(--gold)}
 #details:has(.range-info){flex-wrap:wrap;row-gap:1px}
 #details .range-info{flex-basis:100%;font-size:11px;line-height:1.25;text-align:center;color:#b9dddf}
@@ -113,6 +114,12 @@ nav .ready::after{content:"";position:absolute;top:0;right:calc(50% - 19px);back
   background:radial-gradient(ellipse at 50% 30%,#3b576d,#1a314b 70%);padding:5px 1px 4px;
   border:1px solid #527384;box-shadow:0 2px #071529,inset 0 1px #7c99ab59;border-radius:12px;font-size:13px}
 .towers button>span:first-child{font-size:11px;line-height:1.1}
+.pad-number{flex:none;font-weight:850;background:#acffec;color:#11273e;border-radius:6px;padding:0 4px;line-height:1.3}
+.towers [data-do^="tower:"]{touch-action:none}
+.pad:not(:disabled):active{translate:none}
+.towers button.inspected{border-color:#acffec;box-shadow:inset 0 -4px #77e5d0}
+.towers button.chosen::after{content:"+";position:absolute;right:1px;top:25%;width:16px;line-height:16px;
+  font-size:16px;border-radius:50%;background:#ffdc78;color:#42261c}
 .towers button.chosen{border-color:#fff0b2;box-shadow:0 0 0 2px #ffb946;background:linear-gradient(#64503d,#322843)}
 .towers b{font-weight:750}
 .towers .money{font-size:12px;color:#ffdf86}
@@ -120,6 +127,7 @@ nav .ready::after{content:"";position:absolute;top:0;right:calc(50% - 19px);back
 .towers .expensive .money{color:#ff9b96}
 .towers .unavailable{filter:saturate(.4);opacity:.7}
 #command{display:flex;gap:7px}
+#command .focus-button{border-color:#77e5d0;color:#acffec}
 #command button:not(.square){flex:1;padding:4px 6px}
 #command:has(.focus-button) button:not(.square){font-size:12px;min-width:0;padding:3px 2px}
 
@@ -181,7 +189,7 @@ article strong{font-size:15px}
   .sheet article>canvas{max-width:52px}
   .battlehead,.deck{padding:5px 7px 7px}
   .status{margin:5px 0 4px;padding:2px 0;font-size:13px}
-  #details{min-height:22px;font-size:12px;gap:4px}
+  #details{min-height:33px;font-size:12px;gap:4px}
   .towers{gap:4px;margin:2px 0 6px}
   .towers button{padding:2px 0}
   .towers canvas{max-width:35px}
@@ -223,9 +231,9 @@ article strong{font-size:15px}
   .stopname .stars svg{width:14px;height:14px}
 }
 @media(max-height:360px) and (orientation:landscape){
-  #tactic{font-size:12px}
-  .towers canvas{max-width:34px}
-  .deck{padding-top:3px}
+  #tactic{font-size:12px;line-height:1.22;margin-inline:7px}
+  .towers canvas{max-width:32px}
+  .deck{padding-block:3px 6px}
   .towers{margin:3px 0 6px}
   .preview canvas{max-width:23px}
   .stopname{top:calc(100% + 4px)}
@@ -460,6 +468,10 @@ div.frontier{flex-direction:column;justify-content:center}
 .preview small{margin-top:2px;color:#c4e8ee;font-size:12px}
 .deck{container-type:inline-size}
 @container (max-width:345px){.cadence{display:none}}
+@container (max-width:300px){
+  #details{letter-spacing:-.03em;column-gap:3px}
+  #details .range-info{letter-spacing:-.045em}
+}
 #details em{color:#9affce;font-style:normal;font-weight:bold}
 .routes{padding:10px;border-radius:14px;background:#0a192c}
 .route{display:flex;align-items:center;gap:10px;border-top:1px solid #3b5064;margin-top:6px;padding-top:6px;font-size:12px}

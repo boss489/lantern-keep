@@ -3,6 +3,7 @@ import { expeditionBrief, expeditionChoice, expeditionResult } from './expeditio
 import { sound, type Clip, type Priority } from './sound'
 import './style.css'
 import { initOffline, renderOffline, manageOffline, inspectOffline } from './offline'
+import { trackSelection } from './selection'
 import { Board } from './board'
 import { world } from './landscape'
 import * as engine from './engine'
@@ -27,6 +28,22 @@ const prefs=()=>document.body.classList.toggle('still',reducedMotion.matches||!p
 reducedMotion.addEventListener('change',prefs)
 let offlineBack='close', challengeBack='challenge'
 let opener:HTMLElement|null=null
+
+const selection=trackSelection(app,()=>({pad,kind}),pick=>{
+  if(!game||modal)return
+  const next=game.towers.some(t=>t.pad===pick.pad)?null:pick.kind
+  if(pad===pick.pad&&kind===next&&!selling)return
+  pad=pick.pad;kind=next;selling=false
+  refresh(game);paint(game)
+})
+
+function interruptSelection(){
+  selection.cancel()
+  if(selling&&game){
+    selling=false
+    refresh(game)
+  }
+}
 
 function cue(key: Clip, volume: number, rate = 1, haptic = 0, priority?: Priority) {
   if(haptic&&p.settings.vibration)navigator.vibrate?.(haptic)
@@ -59,6 +76,7 @@ function battleNote(message:string) {
   window.setTimeout(()=>note.remove(),2000)
 }
 function dialog(id:string,html:string,keepScroll=false) {
+  interruptSelection()
   const y=keepScroll?overlay.firstElementChild?.scrollTop||0:0
   if(id==='pause'||id==='intel'||id==='stale')sound.pause(true)
   if(!modal)opener=document.activeElement as HTMLElement
@@ -98,9 +116,10 @@ function map(n=stage) {
   world(node('world') as HTMLCanvasElement,Math.ceil(stage/4),p.skin)
 }
 window.addEventListener('resize',()=>{
+  interruptSelection()
   if(!game&&node('world'))world(node('world') as HTMLCanvasElement,Math.ceil(stage/4),p.skin)
 })
-function resetPick() {pad=-1;kind=null;selling=false}
+function resetPick() {selection.cancel();pad=-1;kind=null;selling=false}
 function trainingHint(g:Game) {
   return !p.tutorial&&g.mode==='campaign'&&g.stage===1&&g.wave===0&&!g.towers.length
 }
@@ -156,7 +175,9 @@ function refresh(g:Game) {
     if(trial)node('trial-meter').innerHTML=ui.trialMeter(g,pad,kind,selling)
     for(const k of ui.towerList(g)) {
       const button=app.querySelector<HTMLElement>('[data-do="tower:'+k+'"]')!
-      button.classList.toggle('chosen',(selected?.kind||kind)===k)
+      button.classList.toggle('chosen',kind===k)
+      button.classList.toggle('inspected',selected?.kind===k)
+      button.setAttribute('aria-pressed',String(kind===k))
       button.classList.toggle('expensive',engine.TOWERS[k].cost>g.gold)
     }
     stage.pads.forEach((_,i)=>{
@@ -164,7 +185,9 @@ function refresh(g:Game) {
       const charged=lit(g,i)?' 등대 조명':trial?.charged?.[current-1].includes(i)?' 번개 표식':''
       const focus=t?.focus==='sage'?' 술사 우선':''
       const cover=fog&&t?.kind!=='bell'?(engine.sheltered(g,i)?' 종루 보호':' 안개에 노출'):''
-      app.querySelector('[data-do="pad:'+i+'"]')!.setAttribute('aria-label',(i+1)+'번 자리 '+(t?engine.TOWERS[t.kind].name+' '+t.level+'단계':'비어 있음')+charged+cover+focus)
+      const button=app.querySelector('[data-do="pad:'+i+'"]')!
+      button.setAttribute('aria-pressed',String(pad===i))
+      button.setAttribute('aria-label',(i+1)+'번 자리 '+(t?engine.TOWERS[t.kind].name+' '+t.level+'단계':'비어 있음')+charged+cover+focus)
     })
   }
   if(fog){
@@ -461,9 +484,11 @@ function handle(action:string,arg:string) {
 document.addEventListener('click',ev=>{
   const hit=(ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-do]')
   if(!hit||hit.disabled||hit.closest('[inert]'))return
+  const id=selection.action(ev,hit)
+  if(!id)return
   toast.classList.remove('shown')
   app.querySelector('#details strong')?.remove()
-  const [action,arg='']=hit.dataset.do!.split(':')
+  const [action,arg='']=id.split(':')
   if (!['build','wave','upgrade','toggle','pause','intel','light','beam','perk'].includes(action))
     sound.play('build', .08, 1.6, 'detail')
   handle(action,arg)

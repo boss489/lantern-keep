@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:mastery": "node --import tsx tests/mastery.ts",
+    "test:selection": "node --import tsx tests/selection-touch.ts",
     "test:coverage": "node --import tsx tests/coverage-touch.ts",
     "test:touch": "node --import tsx tests/touch.ts",
     "test:scouting": "node --import tsx tests/scouting.ts",

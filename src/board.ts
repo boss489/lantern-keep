@@ -181,6 +181,7 @@ function guardClock(c:Ctx,x:number,y:number,left:number) {
 
 export class Board {
   private preview:HTMLCanvasElement
+  private roads:Path2D[]
   c:Ctx
   background:HTMLCanvasElement
   constructor(canvas:HTMLCanvasElement,g:Game) {
@@ -191,6 +192,11 @@ export class Board {
     this.c.lineJoin=this.c.lineCap='round'
     const stage=STAGES[g.stage-1]
     this.background=ground(stage)
+    this.roads=stage.paths.map(points=>{
+      const path=new Path2D()
+      for(const p of points)path.lineTo(p.x,p.y)
+      return path
+    })
     this.preview=trails(stage,!!trialOf(g)?.towers.includes('prism'))
   }
   paint(g:Game,skin:Skin,t:number,selected:number,blueprint:TowerKind|null,guide:boolean,roar:ReturnType<typeof roarForecast>) {
@@ -257,20 +263,19 @@ export class Board {
         c.moveTo(pt.x+minimum,pt.y);c.arc(pt.x,pt.y,minimum,0,Math.PI*2)
         c.fillStyle=color[k]+'42';c.fill('evenodd');c.restore()
       }else disk(c,pt.x,pt.y,r,color[k]+'28')
-      if(g.phase==='ready'&&k!=='prism'){
+      if(k!=='prism'){
         c.save()
         c.beginPath();c.arc(pt.x,pt.y,r,0,Math.PI*2)
         if(minimum){c.moveTo(pt.x+minimum,pt.y);c.arc(pt.x,pt.y,minimum,0,Math.PI*2)}
         c.clip('evenodd')
-        for(const path of s.paths){
-          c.beginPath()
-          for(const p of path)c.lineTo(p.x,p.y)
-          c.lineWidth=10;c.strokeStyle='#202643';c.stroke()
-          c.lineWidth=6;c.strokeStyle=color[k];c.stroke()
+        for(const path of this.roads){
+          c.lineWidth=g.phase==='wave'?7:10;c.strokeStyle='#202643';c.stroke(path)
+          c.lineWidth=g.phase==='wave'?4:6;c.strokeStyle=color[k];c.stroke(path)
         }
         c.restore()
       }
       c.save();c.setLineDash([5,4]);c.lineDashOffset=-t*12
+      ring(c,pt.x,pt.y,r,'#12243daa',4)
       ring(c,pt.x,pt.y,r,color[k]);c.restore()
       if(minimum){
         disk(c,pt.x,pt.y,minimum,'#aa263642')
@@ -400,6 +405,23 @@ export class Board {
     for(let i=0;i<21;i++){
       const x=(i*2411)%360+Math.cos(t+i)*5,y=(i*11321+450-((t*6)%450))%450
       disk(c,x,y,1+.65*Math.sin(t*2+i),'#fff3a7b0')
+    }
+    // Above spells and crowds, leaving the level dots and right-side warnings clear.
+    if(pt){
+      const {x,y}=pt
+      c.beginPath()
+      for(const side of [-1,1]){
+        c.moveTo(x+side*23,y-6)
+        c.lineTo(x+side*23,y+7)
+        c.lineTo(x+side*14,y+16)
+      }
+      c.strokeStyle='#11273e';c.lineWidth=7;c.stroke()
+      c.strokeStyle='#acffec';c.lineWidth=3.5;c.stroke()
+      const left=Math.max(13,x-20),top=Math.max(13,y-19)
+      disk(c,left,top,13,'#11273e')
+      disk(c,left,top,11,'#acffec')
+      c.fillStyle='#11273e';c.font='900 16px system-ui,sans-serif';c.textAlign='center'
+      c.fillText(String(selected+1),left,top+5.5)
     }
     if(guide&&selected===-1){
       const {x,y}=s.pads[1]

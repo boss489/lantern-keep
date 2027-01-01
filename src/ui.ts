@@ -225,9 +225,9 @@ export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,sell
     const spec=TOWERS[tower.kind],cost=upgradeCost(tower)
     detail=`<b style="color:${color[tower.kind]}">${spec.name} Lv.${tower.level}</b><span>${selling?stats(g,tower):comparison(g,tower)}</span>`+(!selling?(reachLine(g,tower,false)||targetLine(g,tower)):'')
     buttons=close('deselect')+(selling?
-      btn('sell','판매 확정 '+money('flame','+'+refund(tower)),'danger')+btn('cancel-sell','취소','secondary'):
-      (trial?.hunt&&tower.kind==='star'?btn('focus',tower.focus==='sage'?'술사 우선':'앞선 적','secondary focus-button',false,'표적 전환 · '+(tower.focus==='sage'?'술사 우선':'앞선 적')):'')+
+      btn('cancel-sell','취소','secondary')+btn('sell','판매 확정 '+money('flame','+'+refund(tower)),'danger'):
       btn('ask-sell','판매 '+money('flame',refund(tower)),'secondary')+
+      (trial?.hunt&&tower.kind==='star'?btn('focus',tower.focus==='sage'?'술사 우선':'앞선 적','secondary focus-button',false,'표적 전환 · '+(tower.focus==='sage'?'술사 우선':'앞선 적')):'')+
       btn('upgrade',trial?.noUpgrade?'강화 금지':tower.level===3?'최고 등급':'강화 '+money('flame',cost),'primary',trial?.noUpgrade||tower.level===3||cost>g.gold))
   } else if(info&&kind) {
     const sample={kind,level:1,pad,cd:0,shots:0,spent:info.cost}
@@ -244,10 +244,10 @@ export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,sell
       const n=g.towers.filter(t=>linksTo(g,sample,t.pad)).length
       cue=n?'광선 '+n+'줄':'별빛탑 필요'
     }
-    detail=`<b style="color:${color[kind]}">${cue}</b><span>${pad===-1?'지도에서 + 자리를 누르세요':stats(g,sample)}</span>`+(pad>=0&&!full?reachLine(g,sample,true):'')
+    detail=`<b style="color:${color[kind]}">${cue}</b><span>${pad===-1?'탑을 + 자리로 끌어 보세요':stats(g,sample)}</span>`+(pad>=0&&!full?reachLine(g,sample,true):'')
     buttons=close('deselect')+btn('intel',icon('book')+' 탑 정보','secondary')+btn('build',full?'탑 수 제한':pad<0?'자리 선택':info.cost>g.gold?'불씨 부족':'건설 '+money('flame',info.cost),'primary',full||pad<0||g.gold<info.cost)
   } else if (pad!==-1){
-    detail='<b>자리에 놓을 탑을 골라 주세요.</b>'
+    detail='<b>탑을 고르면 사거리가 보여요.</b>'
     buttons=close('deselect')+btn('intel',icon('book')+' 탑 정보','secondary')+start
   } else {
     const boss=g.enemies.find(e=>ENEMIES[e.kind].boss)
@@ -271,6 +271,7 @@ export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,sell
       g.light&&!g.light.used?'<b>시간등을 누르면 적이 2초간 멈춰요.</b>':
       `<span>전투 중에도 탑을 짓고 강화할 수 있어요.</span>`
   }
+  if(pad>=0)detail=`<span class="pad-number">${pad+1}번</span>`+detail
   return {detail,buttons}
 }
 
