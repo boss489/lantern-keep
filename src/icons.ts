@@ -1,5 +1,6 @@
 // Small, hand-drawn interface glyphs. The viewBox is shared so text and icons line up.
 const shapes = {
+  shield:'<path d="M12 2 21 6V12Q20 18 12 22 4 18 3 12V6Z" fill="#2677ae" stroke="#abfaff"/><path d="M13 5 7 13h4l-1 6 7-9h-5Z" fill="#fff3ab" stroke="none"/>',
   coin:'<circle cx="12" cy="12" r="10" fill="#f3a335" stroke="#ffdc75"/><circle cx="12" cy="12" r="7" fill="#ffe370" stroke="#d58828"/><path fill="#d58b24" d="M12 5 16 12 12 19 8 12Z" stroke="none"/><path d="M6 7 9 5" stroke="#fff"/>',
   gem:'<path fill="#c28aff" stroke="#ebc1ff" d="M6 4h12l5 6-11 11L1 10Z"/><path d="M6 4 9 10 12 20 16 10 18 4M2 10H22" stroke="#8054cc"/><path d="m9 9 3-5 4 5" fill="#fff" stroke="none"/>',
   flame:'<path fill="#ff833d" stroke="#ffce60" d="M13 1c-7 6-2 8-7 10l-1-3C-4 26 28 28 19 8l-1 4Z"/><path fill="#ffef86" d="M12 10q-1 4-4 7a4 4 0 0 0 8 0Z" stroke="none"/>',

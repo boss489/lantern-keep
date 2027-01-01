@@ -1,12 +1,13 @@
+import { scout, threats, towerCue } from './scouting'
 import { drawEnemy, drawKeep, drawTower } from './art'
 import { STAGES, TOWERS, ENEMIES, PERKS, damage, interval, range, upgradeCost, refund, waveIndex } from './engine'
-import { trialOf, medalRank, medalNames } from './trials'
-import { CREW, formation } from './expedition'
+import { trialOf, medalRank, medalNames, TRIALS } from './trials'
+import { CREW, formation, WATCHES } from './expedition'
 import { beacon, icon, medal, stars, type Icon } from './icons'
 import { markers } from './landscape'
 import { missions, unlocked, type Profile } from './profile'
 import type { EnemyKind, Game, TowerKind, Skin, Tower, Mode } from './model'
-import { arenaFor, nextLeg, stageFor } from './relay'
+import { ARENAS, arenaFor, nextLeg, stageFor } from './relay'
 import { color } from './board'
 import lantern from '../lantern.svg'
 
@@ -29,10 +30,31 @@ export function illustrate(root:HTMLElement) {
     else drawEnemy(c,id as EnemyKind,half,half,half*1.71,.5)
   }
 }
+export function shortcuts(p:Profile,quick=true) {
+  const prefix=quick?'quick:':''
+  const leg=nextLeg(p.relay), voyage=p.voyage?.game
+  const gold=TRIALS.filter(t=>p.trials?.[t.id]?.medal===3).length
+  const relay=leg?(leg+1)+'전 계속':p.relay?.clears?'완주 '+p.relay.clears+'회':'3연전'
+  const watch=voyage?(voyage.phase==='choice'?'선택 계속':(waveIndex(voyage)+1)+'/'+WATCHES.length+' 계속'):
+    p.expedition?'최고 '+p.expedition.bestWave+'/'+WATCHES.length:'9웨이브'
+  return `<div class="shortcuts" role="group" aria-label="무료 도전 바로가기">
+    ${btn(prefix+'relay',art(ARENAS[leg].boss,32)+'<span>보스 연전<small>'+relay+'</small></span>',leg?'resume':'')}
+    ${btn(prefix+'trials',medal(3,28)+'<span>탑 시련<small>금 '+gold+'/'+TRIALS.length+'</small></span>','',false,'마법탑 시련 · 금메달 '+gold+'/'+TRIALS.length)}
+    ${btn(prefix+'expedition',beacon(30)+'<span>등대 원정<small>'+watch+'</small></span>',voyage?'resume':'')}
+  </div>`
+}
+
 export function home(p:Profile,selection:number) {
   const stage=STAGES[selection-1],ch=stage.chapter,limit=unlocked(p)
+  const locked=selection>limit
+  const total=p.stars.filter(Boolean).length
+  const cleared=p.stars.slice(ch*4-4,ch*4).filter(Boolean).length
+  const progress=locked?stageNo(selection-1)+' 승리 후 개방':
+    p.stars[selection-1]?'최고 별 '+p.stars[selection-1]+'/3':
+    selection===1?'승리 시 종루 개방':selection===4?'승리 시 시간등 개방':
+    stage.paths.length+'개 경로'
   const ready=missions(p).some(m=>!m.claimed&&m.progress>=m.goal)
-  const nav:[string,string,Icon][]=[['train','성장','train'],['book','도감','book'],['missions','업적','trophy'],['shop','상점','shop'],['challenge','도전','compass']]
+  const nav:[string,string,Icon][]=[['train','성장','train'],['book','도감','book'],['missions','업적','trophy'],['shop','상점','shop'],['challenge','전체 도전','compass']]
   return `<main class="home">
     <header class="wallet">
       <div class="brand"><img src="${lantern}" width="34" alt=""><span>LANTERN<em>KEEP</em></span></div>
@@ -44,13 +66,15 @@ export function home(p:Profile,selection:number) {
       <canvas id="world" aria-hidden="true"></canvas>
       <div class="chapter">
         ${btn('chapter:-1',icon('back'),'round',ch===1,'이전 장')}
-        <div><small>CHAPTER 0${ch}</small><h1>${chapters[ch-1]}</h1></div>
+        <div><small>${ch}장 · ${cleared}/4 완료</small><h1>${chapters[ch-1]}</h1></div>
         ${btn('chapter:1',icon('next'),'round',ch===3,'다음 장')}
       </div>
+      ${selection!==limit?btn('frontier',icon('wave',16)+' '+stageNo(limit)+'로 이동','frontier'):
+        '<div class="frontier"><small>캠페인 '+total+'/12</small>'+money('star',p.stars.reduce((a,b)=>a+b,0)+'/36')+'</div>'}
       ${markers.map(([x,y],i)=>{
         const id=4*(ch-1)+i+1, locked=id>limit
         return `<div class="stop ${id===selection?'current':''} ${locked?'locked':''}" style="left:${100*x/390}%;top:${100*y/600}%">
-          ${btn('stage:'+id,locked?icon('lock'):stageNo(id),'marker',false,stageNo(id)+' '+STAGES[id-1].name+(locked?' 잠김':''))}
+          ${btn('stage:'+id,locked?icon('lock'):stageNo(id),'marker',false,stageNo(id)+' '+STAGES[id-1].name+(locked?' 잠김':' 별 '+p.stars[id-1]+'개')+(id===selection?' 선택됨':''))}
           <div class="stopname">${STAGES[id-1].name}${locked?'':`<div class="stars">${stars(p.stars[id-1])}</div>`}</div>
         </div>`
       }).join('')}
@@ -58,10 +82,12 @@ export function home(p:Profile,selection:number) {
     </section>
     <footer class="homefoot">
       <div class="depart">
-        <div><small>${money('star',p.stars.reduce((a,b)=>a+b,0)+' / 36')}<span>${stage.waves.length} 웨이브</span></small>
-        <h2>${stageNo(selection)}&nbsp; ${stage.name}</h2></div>
-        ${btn('play',selection>limit?icon('lock')+' 잠김':(selection===1&&!p.tutorial?'첫 방어':p.stars[selection-1]?'다시 방어':'방어 시작')+icon('play',17),'primary',selection>limit)}
+        <div><small>${stage.waves.length}웨이브 · ${progress}</small>
+          <h2>${stageNo(selection)} ${stage.name}</h2></div>
+        ${locked?btn('practice:'+selection,'자유 도전 '+icon('play',15),'secondary'):
+          btn('play',(selection===1&&!p.tutorial?'첫 방어':p.stars[selection-1]?'다시 방어':'방어 시작')+icon('play',17),'primary')}
       </div>
+      ${shortcuts(p)}
       <nav>${nav.map(([id,name,ic])=>btn(id,icon(ic,28)+name,(id==='missions'&&ready)||(id==='challenge'&&(nextLeg(p.relay)||p.voyage))?'ready':'')).join('')}</nav>
     </footer>
   </main>`
@@ -94,7 +120,7 @@ export function battle(g:Game,p:Profile) {
     <section class="field">
       <div class="board">
         <canvas id="board" aria-label="방어 경로"></canvas>
-        ${stage.pads.map(({x,y},i)=>`<button class="pad" data-do="pad:${i}" aria-label="${i+1}번 자리" style="left:${x/3.6}%;top:${y/4.5}%"></button>`).join('')}
+        ${stage.pads.map(({x,y},i)=>`<button class="pad" data-do="pad:${i}" aria-label="${i+1}번 자리" style="left:clamp(22px,${x/3.6}%,100% - 22px);top:clamp(22px,${y/4.5}%,100% - 22px)"></button>`).join('')}
       </div>
     </section>
     <aside id="tactic"></aside>
@@ -131,33 +157,42 @@ export function trialMeter(g:Game,pad:number,kind:TowerKind|null,selling:boolean
 export function stats(g:Game,tw:Tower){
   return `공격 ${damage(g,tw)} · ${interval(g,tw).toFixed(2)}초 · 사거리 ${range(g,tw)}`
 }
+function waveButton(report:ReturnType<typeof scout>) {
+  const {wave,lanes,lead,shield}=report
+  const guard=shield>0||lead==='tide',title=guard?'방패':threats[lead].trait
+  const text=lanes.length+'개 경로 · '+wave.length+'마리'
+  const aria='전투 정보 · '+text+' · '+[...new Set(wave)].map(k=>ENEMIES[k].name).join(', ')+(guard?' · 방패':'')
+  return btn('intel',art(lead,34)+`<span>${guard?icon('shield',15):''}${title}<small>${text}</small></span>`+icon('next',14),'preview',false,aria)
+}
+
+function comparison(g:Game,t:Tower) {
+  if(t.level===3||trialOf(g)?.noUpgrade)return stats(g,t)
+  const next={...t,level:t.level+1}
+  return `공격 ${damage(g,t)}<em>→${damage(g,next)}</em><span class="cadence"> · ${interval(g,t).toFixed(2)}초</span> · 사거리 ${range(g,t)}<em>→${range(g,next)}</em>`
+}
+
 export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,selling:boolean){
   const tower=g.towers.find(t=>t.pad===pad)
-  const info=kind&&TOWERS[kind],stage=stageFor(g)
+  const info=kind&&TOWERS[kind]
   const arena=g.mode==='relay'?arenaFor(g.stage):undefined
   const trial=trialOf(g),full=trial?.limit===g.towers.length
   const ready=g.phase==='ready'
-  const wave=stage.waves[waveIndex(g)]
-  const lineup=[...new Set(wave)]
-  // Always include the boss, even when more than five kinds appear.
-  const leader=arena||g.beacon?wave.find(k=>ENEMIES[k].boss):undefined
-  const prev=leader?[...lineup.filter(k=>k!==leader),leader]:lineup
-  const preview=btn('intel',`<small>${ready?'다음 적':'출현 중'}</small>${prev.slice(-5).map(k=>art(k,29)).join('')}`,
-    'preview',false,(ready?'다음 적':'출현 중')+' · '+lineup.map(k=>ENEMIES[k].name).join(', '))
+  const report=scout(g)
+  const preview=waveButton(report)
   const start=ready?btn('wave',icon('play',15)+(g.wave?'다음 웨이브':'웨이브 시작'),'primary'):
     g.light?btn('light',`<img src="${lantern}" width="24" alt="">${g.light.left?'시간 정지 중':g.light.used?'사용 완료':'시간등 · 2초'}`,'secondary skill',g.light.used||!g.enemies.length):
     btn('pause','작전 정지 '+icon('pause',15),'secondary')
   let detail='',buttons=preview+start
   if(tower){
     const spec=TOWERS[tower.kind],cost=upgradeCost(tower)
-    detail=`<b style="color:${color[tower.kind]}">${spec.name} Lv.${tower.level}</b><span>${stats(g,tower)}</span>`
+    detail=`<b style="color:${color[tower.kind]}">${spec.name} Lv.${tower.level}</b><span>${selling?stats(g,tower):comparison(g,tower)}</span>`
     buttons=close('deselect')+(selling?
       btn('sell','판매 확정 '+money('flame','+'+refund(tower)),'danger')+btn('cancel-sell','취소','secondary'):
       btn('ask-sell','판매 '+money('flame',refund(tower)),'secondary')+
       btn('upgrade',trial?.noUpgrade?'강화 금지':tower.level===3?'최고 등급':'강화 '+money('flame',cost),'primary',trial?.noUpgrade||tower.level===3||cost>g.gold))
   } else if(info&&kind) {
     const sample={kind,level:1,pad,cd:0,shots:0,spent:info.cost}
-    detail=`<b style="color:${color[kind]}">${info.role}</b><span>${pad===-1?'지도에서 + 자리를 누르세요':stats(g,sample)}</span>`
+    detail=`<b style="color:${color[kind]}">${towerCue(kind,report)}</b><span>${pad===-1?'지도에서 + 자리를 누르세요':stats(g,sample)}</span>`
     buttons=close('deselect')+btn('intel',icon('book')+' 탑 정보','secondary')+btn('build',full?'탑 수 제한':pad<0?'자리 선택':info.cost>g.gold?'불씨 부족':'건설 '+money('flame',info.cost),'primary',full||pad<0||g.gold<info.cost)
   } else if (pad!==-1){
     detail='<b>자리에 놓을 탑을 골라 주세요.</b>'
@@ -171,8 +206,9 @@ export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,sell
       trial?.needsFrost?'<b>서리로 늦춘 적만 별빛탑이 노려요.</b>':
       trial?.noUpgrade?'<b>새싹이가 갈라질 때 꽃불로 잡으세요.</b>':
       trial?.limit?`<b>별빛탑 ${g.towers.length}/${trial.limit}기 · ${full?'탑을 눌러 강화하세요.':'두 길이 만나는 곳을 노리세요.'}</b>`:
-      ready&&arena?`<b>${arena.rule} · ${g.wave?'보스 출현':g.perks.length?PERKS[g.perks[0]].name:'선발대'} · ${ENEMIES[arena.boss].name}</b>`:
-      ready?`<span>${g.towers.length?'탑을 누르면 강화하거나 팔 수 있어요.':'+ 자리를 눌러 마법탑을 세우세요.'}</span>`:
+      ready&&report.shield?`<b>부하 방패 · 체력의 ${report.shield*100}% · 번개 피해 3배</b>`:
+      ready&&arena&&!g.wave?`<b>${arena.rule} · ${g.perks.length?PERKS[g.perks[0]].name:'선발대'} · ${ENEMIES[arena.boss].name}</b>`:
+      ready?`<span>${g.towers.length?threats[report.lead].hint:'+ 자리를 눌러 마법탑을 세우세요.'}</span>`:
       boss?`<b id="boss">${ENEMIES[boss.kind].name}</b>${arena||g.beacon?'<span id="countdown"></span>':''}`:
       g.light&&!g.light.used?'<b>시간등을 누르면 적이 2초간 멈춰요.</b>':
       `<span>전투 중에도 탑을 짓고 강화할 수 있어요.</span>`

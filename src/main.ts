@@ -7,7 +7,7 @@ import { Board } from './board'
 import { world } from './landscape'
 import * as engine from './engine'
 import { ARENAS, nextLeg, stageFor, takesGift } from './relay'
-import { trialOf } from './trials'
+import { trialOf, trialFor } from './trials'
 import * as db from './profile'
 import * as ui from './ui'
 import * as panels from './panels'
@@ -25,7 +25,7 @@ let frameTime=0,anim=0,checkpoint=0
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
 const prefs=()=>document.body.classList.toggle('still',reducedMotion.matches||!p.settings.motion)
 reducedMotion.addEventListener('change',prefs)
-let offlineBack='close'
+let offlineBack='close', challengeBack='challenge'
 let opener:HTMLElement|null=null
 
 function cue(key: Clip, volume: number, rate = 1, haptic = 0, priority?: Priority) {
@@ -49,6 +49,15 @@ function notify(msg:string) {
   clearTimeout(toastTimer);toast.textContent=msg;toast.classList.add('shown')
   toastTimer=window.setTimeout(()=>toast.classList.remove('shown'),2350)
 }
+// Short confirmations occupy the existing hint line, never a road or control.
+function battleNote(message:string) {
+  const details=node('details')
+  const note=document.createElement('strong')
+  note.setAttribute('role','status')
+  note.textContent=message
+  details.append(note)
+  window.setTimeout(()=>note.remove(),2000)
+}
 function dialog(id:string,html:string,keepScroll=false) {
   const y=keepScroll?overlay.firstElementChild?.scrollTop||0:0
   if(id==='pause'||id==='intel'||id==='stale')sound.pause(true)
@@ -64,6 +73,7 @@ function dialog(id:string,html:string,keepScroll=false) {
 }
 function dismiss() {
   sound.pause(false)
+  challengeBack='challenge'
   modal='';overlay.replaceChildren();app.inert=false;frameTime=0
   opener?.focus({preventScroll:true});opener=null
 }
@@ -83,6 +93,7 @@ function map(n=stage) {
   stage=Math.max(1,Math.min(n,12))
   game=null;board=null;dismiss()
   app.innerHTML=ui.home(p,stage)
+  ui.illustrate(app)
   renderOffline()
   world(node('world') as HTMLCanvasElement,Math.ceil(stage/4),p.skin)
 }
@@ -183,7 +194,6 @@ function launch(g:Game,resume=false){
   if(g.phase==='choice')dialog('perks',g.beacon?expeditionChoice(g):ui.perks(g))
   else if(resume)dialog('pause',panels.pauseView(g))
   else if(trainingHint(g))dialog('intro',panels.intro(p.skin))
-  else if(!g.beacon&&g.mode!=='relay'&&g.mode!=='trial')notify(stageFor(g).tip)
 }
 function start(n:number,mode:Mode='campaign',gift?:string) {
   if(mode==='campaign'&&n>db.unlocked(p))return
@@ -268,20 +278,20 @@ function handle(action:string,arg:string) {
   if(action==='reload'){location.reload();return}
   if(stale)return
   const g=game, n=Number(arg)
+  let note=''
   switch(action){
     case 'close': if(modal==='paused-intel')pause();else dismiss();return
     case 'chapter': {
       const ch=Math.ceil(stage/4)+n,first=ch*4-3
       map(Math.max(first,Math.min(db.unlocked(p),ch*4)));return
     }
-    case 'stage':
-      if(n>db.unlocked(p))notify(ui.stageNo(n-1)+'에서 먼저 승리하세요.')
-      else map(n)
-      return
+    case 'stage':map(n);return
+    case 'frontier':map(db.unlocked(p));return
+    case 'quick':challengeBack='close';handle(arg,'');return
+    case 'practice':case 'free':start(n,'free');return
     case 'play': start(stage);return
     case 'daily': start(ui.dailyMap(db.today()),'daily');return
-    case 'free': start(n,'free');return
-    case 'expedition':dialog('expedition',expeditionBrief(p));return
+    case 'expedition':dialog('expedition',expeditionBrief(p,challengeBack));return
     case 'expedition-start':
       if(p.voyage){
         p.voyage.docked=false
@@ -290,19 +300,20 @@ function handle(action:string,arg:string) {
       }else start(HARBOR.id,'expedition')
       return
     case 'trials':
+      if(modal==='book')challengeBack='book:'+trialFor(n)!.towers[0]
       if(g)map()
-      dialog('trials',panels.trials(p,arg?n:undefined));return
+      dialog('trials',panels.trials(p,arg?n:undefined,challengeBack));return
     case 'trial-start':start(n,'trial');return
     case 'relay':
       if(g)map() // Leave a settled result before returning to the challenge list.
-      dialog('relay',panels.relay(p,arg?n:nextLeg(p.relay)));return
+      dialog('relay',panels.relay(p,arg?n:nextLeg(p.relay),challengeBack));return
     case 'relay-start':start(ARENAS[nextLeg(p.relay)].id,'relay',arg||undefined);return
     case 'relay-reset':
       dialog('relay-confirm',panels.confirmBox('첫 전투부터 시작할까요?','이번 연전의 승리 기록만 지워요. 받은 코인과 완주 기록은 그대로 남아요.','relay-reset-ok','relay'))
       return
     case 'relay-reset-ok':
       if(p.relay){p.relay.legs=[];save()}
-      if(!stale)dialog('relay',panels.relay(p))
+      if(!stale)dialog('relay',panels.relay(p,undefined,challengeBack))
       return
     case 'challenge':dialog('challenge',panels.challenges(p));return
     case 'train':dialog('train',panels.training(p));return
@@ -317,7 +328,7 @@ function handle(action:string,arg:string) {
         map();awards();overlay.firstElementChild!.scrollTop=y||0
       }
       return
-    case 'book':case 'enemies':dialog('book',panels.book(p,action==='enemies'));return
+    case 'book':case 'enemies':dialog('book',panels.book(p,action==='enemies',arg));return
     case 'shop':dialog('shop',panels.shop(p));return
     case 'equip':acted(db.equip(p,arg as Skin),'외형을 바꿨어요.');if(!stale)openShop();return
     case 'billing':case 'ads':case 'exchange':
@@ -374,7 +385,7 @@ function handle(action:string,arg:string) {
     case 'dock':
       if(p.voyage?.game===g){
         p.voyage.docked=true
-        if(save()){map();notify('도전에서 등대 원정을 이어갈 수 있어요.')}
+        if(save())map()
         else p.voyage.docked=false
       }
       return
@@ -405,21 +416,21 @@ function handle(action:string,arg:string) {
       else {pad=n;if(g.towers.some(t=>t.pad===n))kind=null}
       break
     case 'tower':
-      if(arg==='bell'&&!p.stars[0]){notify('캠페인 1-1에서 승리하면 종루가 열려요.');return}
+      if(arg==='bell'&&!p.stars[0]){battleNote('캠페인 1-1에서 승리하면 종루가 열려요.');return}
       if(built)resetPick()
       kind=kind===arg?null:arg as TowerKind;break
     case 'deselect':resetPick();break
     case 'ask-sell':selling=true;break
     case 'cancel-sell':selling=false;break
     case 'sell':if(selling&&built&&engine.sell(g,pad)){
-      notify('판매 완료 · 불씨 +'+engine.refund(built));resetPick();save()
+      resetPick();save();note='판매 완료 · 불씨 +'+engine.refund(built)
     }break
     case 'build':if(kind&&(kind!=='bell'||p.stars[0])&&engine.build(g,pad,kind)){
       if(g.mode==='campaign'&&g.stage===1)p.tutorial=true
       cue('build',.4,1,12);resetPick();save()
     }break
     case 'upgrade':if(engine.upgrade(g,pad)){
-      cue('bell',.23,1.15,12);notify('강화 완료 · '+built!.level+'단계');resetPick();save()
+      cue('bell',.23,1.15,12);resetPick();save();note='강화 완료 · '+built!.level+'단계'
     }break
     case 'wave':
       if(engine.startWave(g)){toast.classList.remove('shown');cue('wave',.4,1,16,'signal');resetPick();save()}
@@ -429,11 +440,13 @@ function handle(action:string,arg:string) {
     }break
   }
   refresh(g);paint(g)
+  if(note)battleNote(note)
 }
 document.addEventListener('click',ev=>{
   const hit=(ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-do]')
   if(!hit||hit.disabled||hit.closest('[inert]'))return
   toast.classList.remove('shown')
+  app.querySelector('#details strong')?.remove()
   const [action,arg='']=hit.dataset.do!.split(':')
   if (!['build','wave','upgrade','toggle','pause','intel','light','beam','perk'].includes(action))
     sound.play('build', .08, 1.6, 'detail')
@@ -445,8 +458,8 @@ document.addEventListener('keydown',ev=>{
   if(!modal)pause()
   else if(modal==='offline')handle(offlineBack,'')
   else if(modal==='pack-confirm')handle('offline','')
-  else if(modal==='trials'||modal==='relay'||modal==='expedition')handle('challenge','')
-  else if(modal==='relay-confirm')dialog('relay',panels.relay(p))
+  else if(modal==='trials'||modal==='relay'||modal==='expedition')overlay.querySelector<HTMLButtonElement>('.heading button')?.click()
+  else if(modal==='relay-confirm')dialog('relay',panels.relay(p,undefined,challengeBack))
   else if(modal==='guide'||modal==='import')handle('settings','')
   else if(game&&(modal==='settings'||modal==='confirm'))pause()
   else if(!['perks','result','stale'].includes(modal))handle('close','')

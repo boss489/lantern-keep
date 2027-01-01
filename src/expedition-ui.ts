@@ -15,15 +15,7 @@ function records(p: Profile) {
     ${r?.clears ? `<small>최고 · 폭풍 ${r.bestStorms}/${STORMS} · 생명 ${r.bestLife}/9 · ${(r.bestCs/100).toFixed(2)}초</small>` : ''}</div>`
 }
 
-export function expeditionDoor(p: Profile) {
-  const g = p.voyage?.game
-  return btn('expedition', `${beacon(52)}<span><strong>등대 원정 · ${g ? '이어하기' : '무료 도전'}</strong>
-    <small>${g ? '웨이브 '+(waveIndex(g)+1)+'/'+total+' · 생명 '+g.life+'/9' :
-      p.expedition ? '최고 '+p.expedition.bestWave+'/'+total+' · 완주 '+p.expedition.clears+'회' : '9웨이브 · 폭풍 항로 선택'}</small></span>
-    ${icon('next')}`, 'relay-door lighthouse')
-}
-
-export function expeditionBrief(p: Profile) {
+export function expeditionBrief(p: Profile, back='challenge') {
   const g = p.voyage?.game
   const gates = GATES.map(n => {
     const boss = WATCHES[n-1].calm.wave.find(k => ENEMIES[k].boss)!
@@ -31,7 +23,7 @@ export function expeditionBrief(p: Profile) {
     return `<div class="${passed ? 'passed' : ''}">${art(boss, 46)}${ENEMIES[boss].name}
       <small>${n}웨이브 ${passed ? icon('check',16) : money('gem',1)}</small></div>`
   }).join('')
-  return `<div class="row heading"><h2>등대 원정</h2>${close('challenge')}</div>
+  return `<div class="row heading"><h2>등대 원정</h2>${close(back)}</div>
     <div class="watch-gates">${gates}</div>
     <article class="lighthouse">${beacon(54)}<div><strong>쌍둥이 등대 · ${total}웨이브</strong><p>${beamTip}</p></div></article>
     <p>웨이브 사이에 불씨 ${SUPPLY}개, 보스전 첫 승리에 보석 1개씩 받아요. ${stormTip}</p>
@@ -75,7 +67,7 @@ export function expeditionChoice(g: Game, gems = 0) {
 
 export function expeditionIntel(g: Game) {
   const f = formation(g, waveIndex(g))
-  return `<p class="tip">${f.name} · ${f.tip}</p>
+  return `<h3>${f.name}</h3>
     <article class="lighthouse">${beacon(48,g.beacon!.lower)}<div><strong>지금은 ${g.beacon!.lower?'아랫길':'윗길'}을 비춰요</strong>
     <p>${beamTip}</p></div></article>
     <p>적은 ${f.group}마리씩 ${f.gap}초 간격으로 나와요. 마지막 웨이브를 제외하고 매번 방어에 성공하면 불씨 ${SUPPLY}개를 받아요. ${stormTip}</p>

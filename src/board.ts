@@ -1,9 +1,10 @@
+import { laneColors } from './scouting'
 import { lit } from './expedition'
 import { drawEnemy, drawKeep, drawTower } from './art'
 import { trialOf } from './trials'
 import { ENEMIES, range, waveIndex, STAGES, TOWERS } from './engine'
 import { disk, glow, ground, type Ctx } from './landscape'
-import type { Effect, Game, Point, Skin, TowerKind } from './model'
+import type { Effect, Game, Point, Skin, Stage, TowerKind } from './model'
 
 export const color = { star:'#ffcc57', frost:'#67edff', bloom:'#ff8eb0', volt:'#d19bff', bell:'#87f0a4',
   boss:'#fe607f', spawn:'#c2acff', death:'#fff2b5', leak:'#ff593e', hit:'#ffedba', heal:'#60ff8f' }
@@ -80,7 +81,61 @@ function pedestal(c:Ctx,pt:Point,selected:boolean,hint:boolean,t:number,empty:bo
 
 const bolt = new Path2D('M-1 -10 L-8 2 H-2 L-4 11 L7 -3 H1 L5 -10 Z')
 
+// Draw once on a separate transparent layer. The trail disappears at wave start.
+// Number forks beyond their shared entrance, so the two signs never cover each other.
+function trails(stage:Stage) {
+  const canvas=document.createElement('canvas')
+  canvas.width=720;canvas.height=900
+  const c=canvas.getContext('2d')!
+  c.scale(2,2)
+  c.lineCap=c.lineJoin='round'
+  const signs:Point[]=[]
+  stage.paths.forEach((points,i)=>{
+    const col=laneColors[i],offset=stage.paths.length===3?(i-1)*7:i*7
+    const track=new Path2D()
+    const arrows=new Path2D()
+    let travel=0,next=80+i*28
+    const mark=stage.id===4?128:stage.id===6?150:37
+    for(let n=1;n<points.length;n++){
+      const pt=points[n],prev=points[n-1],dx=pt.x-prev.x,dy=pt.y-prev.y
+      const length=Math.hypot(dx,dy)
+      if(!length)continue
+      const u=dx/length,v=dy/length,x=pt.x-v*offset,y=pt.y+u*offset
+      travel+=length
+      if(travel>=mark&&!signs[i])signs[i]=pt
+      track.lineTo(x,y)
+      if(travel>=next&&n<points.length-9){
+        arrows.moveTo(x-u*6-v*4,y-v*6+u*4)
+        arrows.lineTo(x,y)
+        arrows.lineTo(x-u*6+v*4,y-v*6-u*4)
+        next+=94
+      }
+    }
+    c.strokeStyle='#30223999';c.lineWidth=5;c.stroke(track)
+    c.strokeStyle=col;c.lineWidth=2;c.stroke(track)
+    c.strokeStyle='#2b203d';c.lineWidth=5;c.stroke(arrows)
+    c.strokeStyle=col;c.lineWidth=2.5;c.stroke(arrows)
+  })
+  signs.forEach(({x,y},i)=>{
+    disk(c,x,y+2,17,'#261f36')
+    disk(c,x,y,16,laneColors[i])
+    disk(c,x,y,13,'#11253f')
+    label(c,x,y+6,String(i+1),laneColors[i],18)
+  })
+  return canvas
+}
+
+function ward(c:Ctx,x:number,y:number){
+  c.save();c.translate(x,y)
+  c.beginPath();c.moveTo(0,-8);c.lineTo(7,-5);c.quadraticCurveTo(8,4,0,8)
+  c.quadraticCurveTo(-8,4,-7,-5);c.closePath()
+  c.fillStyle='#116ca1';c.fill();c.lineWidth=2;c.strokeStyle='#bffcff';c.stroke()
+  c.fillStyle='#fff7a9';c.scale(.55,.55);c.fill(bolt)
+  c.restore()
+}
+
 export class Board {
+  private preview:HTMLCanvasElement
   c:Ctx
   background:HTMLCanvasElement
   constructor(canvas:HTMLCanvasElement,stage:number) {
@@ -90,10 +145,12 @@ export class Board {
     this.c.scale(scale,scale)
     this.c.lineJoin=this.c.lineCap='round'
     this.background=ground(STAGES[stage-1])
+    this.preview=trails(STAGES[stage-1])
   }
   paint(g:Game,skin:Skin,t:number,selected:number,blueprint:TowerKind|null,guide:boolean) {
     const c=this.c,s=STAGES[g.stage-1]
     c.drawImage(this.background,0,0,360,450)
+    if(g.phase==='ready')c.drawImage(this.preview,0,0,360,450)
     if(g.beacon){
       // Sweep the lit half in amber. The centre pad sits just below the divide.
       const y=g.beacon.lower?314:121
@@ -129,6 +186,17 @@ export class Board {
       const k=focused?.kind||blueprint!
       const r=range(g,focused||{kind:k,pad:selected,level:1,spent:TOWERS[k].cost,cd:0,shots:0})
       disk(c,pt.x,pt.y,r,color[k]+'28')
+      if(g.phase==='ready'){
+        c.save()
+        c.beginPath();c.arc(pt.x,pt.y,r,0,Math.PI*2);c.clip()
+        for(const path of s.paths){
+          c.beginPath()
+          for(const p of path)c.lineTo(p.x,p.y)
+          c.lineWidth=10;c.strokeStyle='#202643';c.stroke()
+          c.lineWidth=6;c.strokeStyle=color[k];c.stroke()
+        }
+        c.restore()
+      }
       c.save();c.setLineDash([5,4]);c.lineDashOffset=-t*12
       ring(c,pt.x,pt.y,r,color[k]);c.restore()
     }
@@ -167,10 +235,11 @@ export class Board {
       if(m.barrier>0){
         disk(c,x,y-3,size*.59,'#33ceff44')
         ring(c,x,y-3,size*.59,'#affaff')
+        ward(c,Math.min(351,x+size*.42),Math.max(9,y-size*.35))
       }
       const w=size*.82, h=y-size*.57-7
       c.fillStyle='#251c34';c.fillRect(x-w/2-1,h-1,w+2,5)
-      c.fillStyle=m.barrier?'#77e2ff':m.hp/m.maxHp>.4?'#a3ef72':'#ff806d'
+      c.fillStyle=m.hp/m.maxHp>.4?'#a3ef72':'#ff806d'
       c.fillRect(x-w/2,h,w*Math.max(0,m.hp/m.maxHp),3)
     }
     for(const fx of g.effects)spell(c,fx)

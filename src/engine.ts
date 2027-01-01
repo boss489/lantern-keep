@@ -135,6 +135,19 @@ function effect(g: Game, kind: Effect['kind'], to: Point, extra: Partial<Effect>
   if (fx.from) fx.from = { x: fx.from.x, y: fx.from.y }
   g.effects.push(fx)
 }
+// One-based wave number and zero-based slot, shared by scouting and combat.
+// Summons and splits inherit their parent's path and aren't scheduled arrivals.
+export function arrivalPath(g: Game, wave: number, slot: number) {
+  const paths = STAGES[g.stage - 1].paths.length
+  const offset = g.mode === 'daily' ? Math.abs(g.seed) % paths : 0
+  return (slot + wave + offset) % paths
+}
+
+export function arrivalShield(g: Game, wave: number, kind: EnemyKind) {
+  if (g.mode === 'relay' && g.stage === 8 && !ENEMIES[kind].boss) return 0.25
+  return g.beacon ? formation(g, wave - 1).barrier ?? 0 : 0
+}
+
 function summon(g: Game, kind: EnemyKind, path: number, distance = 0, scale = 1) {
   const spec = ENEMIES[kind]
   const watch = g.beacon && WATCHES[g.wave - 1]
@@ -147,8 +160,7 @@ function summon(g: Game, kind: EnemyKind, path: number, distance = 0, scale = 1)
     x: 0, y: 0, distance: Math.max(0, distance), id: g.nextId++, kind, path, maxHp, hp: maxHp, slow: 0,
     elapsed: 0, ability: kind === 'tide' ? 0 : 2, barrier: 0,
   }
-  if (g.mode === 'relay' && g.stage === 8 && !spec.boss) e.barrier = Math.ceil(maxHp * 0.25)
-  if (g.beacon) e.barrier = Math.ceil(maxHp * (formation(g, g.wave - 1).barrier ?? 0))
+  e.barrier = Math.ceil(maxHp * arrivalShield(g, g.wave, kind))
   locate(g, e)
   g.enemies.push(e)
   if (!g.seen.includes(kind)) g.seen.push(kind)
@@ -311,10 +323,9 @@ function tick(g: Game) {
   if (!g.light?.left && g.spawned < wave.length) {
     g.nextSpawn -= TICK
     if (g.nextSpawn <= 0) {
-      const offset = g.mode === 'daily' ? Math.abs(g.seed) % stage.paths.length : 0
       const schedule = front ?? trialOf(g)
       for (let i = 0; i < (schedule?.group ?? 1); i++) {
-        const path = (g.spawned + g.wave + offset) % stage.paths.length
+        const path = arrivalPath(g, g.wave, g.spawned)
         summon(g, wave[g.spawned++], path)
       }
       g.nextSpawn = schedule ? schedule.gap : g.mode === 'relay' && g.stage === 4 ? 0.46 :
