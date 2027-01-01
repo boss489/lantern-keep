@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   STAGES, TOWERS, ENEMIES, createGame, build, upgrade, sell, choose, startWave,
-  damage, range, interval, refund, upgradeCost, step, validGame, ignite,
+  damage, range, interval, refund, upgradeCost, step, validGame, ignite, roarForecast,
 } from '../src/engine'
 import { standardTowers as kinds } from '../src/model'
 import type { Enemy, EnemyKind, Game, Point, TowerKind } from '../src/model'
@@ -247,6 +247,73 @@ test('파도령의 방패 재생, 번개 3배, 그믐용의 사거리 안 공격
   assert.equal(g.towers[1].cd, 0)
   step(g, 0.04)
   assert.equal(g.towers[0].shots, 1)
+})
+
+test('포효 예고는 현재 위치가 아닌 발동 지점을 기준으로 하고 서리와 매각을 반영한다', () => {
+  const g = arena('star')
+  assert.equal(roarForecast(g), undefined)
+  const dragon = target(g, 'eclipse', 114)
+  const before = structuredClone(g)
+  const warning = roarForecast(g)!
+  assert.deepEqual(g, before)
+  assert.ok(distance(dragon, STAGES[0].pads[0]) < 96)
+  assert.deepEqual(warning.pads.slice(0, 2), [false, true])
+  assert.equal(warning.towers.length, 0)
+  assert.ok(build(g, 1, 'star'))
+  assert.deepEqual(roarForecast(g)!.towers.map(t => t.pad), [1])
+  dragon.slow = 1.6
+  assert.deepEqual(roarForecast(g)!.towers.map(t => t.pad), [0, 1])
+  assert.ok(sell(g, 1))
+  const forecast = roarForecast(g)!
+  assert.deepEqual(forecast.towers.map(t => t.pad), [0])
+  step(g, 1.98)
+  assert.equal(roarForecast(g)!.seconds, .1)
+  step(g, .02)
+  assert.deepEqual([dragon.x, dragon.y], [forecast.origin.x, forecast.origin.y])
+  assert.equal(g.towers[0].cd, .98)
+  assert.equal(roarForecast(g), undefined)
+  step(g, 1)
+  assert.equal(roarForecast(g)!.seconds, 3)
+})
+
+test('포효 반경 96칸 경계 양쪽에서 예고와 실제 공격 중단이 일치한다', () => {
+  const pad = STAGES[0].pads[0]
+  const edge = pad.x + Math.sqrt(96 ** 2 - (pad.y - 70) ** 2)
+  for (const gap of [-.01, .01]) {
+    const g = arena('star')
+    const dragon = target(g, 'eclipse', edge + gap - ENEMIES.eclipse.speed * .02)
+    dragon.ability = .02
+    assert.equal(roarForecast(g)!.pads[0], gap < 0)
+    step(g, .02)
+    assert.equal(g.towers[0].shots, gap < 0 ? 0 : 1)
+  }
+})
+
+test('모퉁이를 도는 그믐용의 일일 도전 속도와 시간등 정지, 복원 후 발동 지점', () => {
+  const g = arena()
+  g.mode = 'daily'
+  g.light = { used:false, left:0 }
+  const dragon = target(g, 'eclipse', 230)
+  dragon.slow = .6
+  const forecast = roarForecast(g)!
+  assert.ok(forecast.origin.y > 70)
+  assert.ok(ignite(g))
+  step(g, .86)
+  const resumed = JSON.parse(JSON.stringify(g))
+  assert.ok(validGame(resumed))
+  step(resumed, 1.14)
+  assert.deepEqual(roarForecast(resumed), forecast)
+  step(resumed, 2)
+  const cast = resumed.effects.find(f => f.text === '포효')!
+  assert.deepEqual([cast.x, cast.y, cast.radius], [forecast.origin.x, forecast.origin.y, 96])
+  dragon.distance = 900
+  assert.equal(roarForecast(g), undefined)
+  dragon.distance = 230
+  dragon.hp = 1
+  assert.ok(build(g, 1, 'star'))
+  step(g, .02)
+  assert.equal(g.bosses, 1)
+  assert.equal(roarForecast(g), undefined)
 })
 
 test('깡총이 후반 가속과 도깨비불 질주, 서리의 감속과 보스 저항', () => {

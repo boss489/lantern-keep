@@ -108,7 +108,7 @@ export function battle(g:Game,p:Profile) {
     <header class="battlehead">
       <div class="row controls">
         ${btn('pause',icon('pause'),'square',false,'일시정지')}
-        <div class="stagename"><small>${battleLabel(g)}${g.beacon?' · <span id="watch-time"></span>':''}</small><h2 id="stage-name">${stage.name}</h2></div>
+        <div class="stagename"><small>${battleLabel(g)}${g.beacon?' · <span id="watch-time"></span>':''}</small><h2 id="stage-name">${stage.name}</h2><b id="roar"></b></div>
         ${btn('intel',icon('info',22),'square',false,'전투 정보')}
         ${btn('speed','1×','speed',false,'배속')}
       </div>
@@ -227,7 +227,7 @@ export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,sell
       ready&&report.shield?`<b>부하 방패 · 체력의 ${report.shield*100}% · 번개 피해 3배</b>`:
       ready&&arena&&!g.wave?`<b>${arena.rule} · ${g.perks.length?PERKS[g.perks[0]].name:'선발대'} · ${ENEMIES[arena.boss].name}</b>`:
       ready?`<span>${g.towers.length?threats[report.lead].hint:'+ 자리를 눌러 마법탑을 세우세요.'}</span>`:
-      boss?`<b id="boss">${ENEMIES[boss.kind].name}</b>${arena||g.beacon?'<span id="countdown"></span>':''}`:
+      boss?`<b id="boss">${ENEMIES[boss.kind].name}</b>${arena||g.beacon||boss.kind==='eclipse'?'<span id="countdown"></span>':''}`:
       g.light&&!g.light.used?'<b>시간등을 누르면 적이 2초간 멈춰요.</b>':
       `<span>전투 중에도 탑을 짓고 강화할 수 있어요.</span>`
   }

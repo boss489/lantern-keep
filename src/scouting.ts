@@ -18,7 +18,7 @@ export const threats: Record<EnemyKind, { trait: string; hint: string; tower: To
   guard: { trait: '호위', hint: '숫자가 뜨면 서리로 차단 · 방패는 번개로 파괴', tower: 'frost' },
   crown: { trait: '소환', hint: '사슴왕이 부른 몽실이는 꽃불에 약해요.', tower: 'bloom' },
   tide: { trait: '물결 방패', hint: '번개는 파도령의 방패에 3배 피해를 줘요.', tower: 'volt' },
-  eclipse: { trait: '포효', hint: '포효에 함께 멈추지 않도록 탑을 나눠 세우세요.', tower: 'star' },
+  eclipse: { trait: '포효', hint: '포효하면 붉은 원 안의 탑이 1초간 멈춰요.', tower: 'star' },
 }
 
 export function firstEncounter(kind: EnemyKind) {

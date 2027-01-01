@@ -3,6 +3,7 @@ import { enter } from './entry'
 import assert from 'node:assert/strict'
 import { chromium, type Browser } from 'playwright'
 import { ENEMIES } from '../src/balance'
+import { roarForecast } from '../src/engine'
 import { SAVE_KEY, type Profile } from '../src/profile'
 import { ARENAS, totalCs, totalStars } from '../src/relay'
 import { orders, emptyTraining, type Strategy } from './strategies'
@@ -104,6 +105,7 @@ async function play(browser: Browser, strategy: Strategy) {
           await tap(action)
           plan.shift()
         }
+        if (wave === 2 && arena.boss === 'eclipse') await tap('speed') // 3× → 1× for placement
         await tap('wave')
         if (wave === 1) {
           await button('perk:power').waitFor()
@@ -113,7 +115,45 @@ async function play(browser: Browser, strategy: Strategy) {
         } else {
           await page.locator('#countdown').waitFor()
           assert.ok((await page.locator('#countdown').innerText()).includes(arena.skill))
-          await page.waitForTimeout(690)
+          if (arena.boss === 'eclipse') {
+            const warning = page.locator('#roar')
+            assert.match(await warning.innerText(), /탑 2기/)
+            await capture('warning')
+            await tap('pause')
+            const saved = (await read()).game!
+            const forecast = roarForecast(saved)!
+            const pads = forecast.towers.map(t => t.pad).sort()
+            assert.deepEqual(pads, [2, 3])
+            const tip = await page.locator('.sheet .tip').innerText()
+            assert.ok(tip.includes(forecast.seconds.toFixed(1) + '초'))
+            await reload('restart')
+            assert.equal(await page.locator('.sheet .tip').innerText(), tip)
+            await capture('roar-resume')
+            await tap('close')
+            await tap('pad:0')
+            assert.match(await warning.innerText(), /범위 안/)
+            await capture('inside')
+            await tap('pad:9')
+            assert.match(await warning.innerText(), /범위 밖/)
+            if (!small) {
+              await tap('tower:star')
+              await capture('outside')
+              await tap('build')
+              assert.match(await warning.innerText(), /탑 2기/)
+            } else await tap('deselect')
+            await warning.waitFor({ state: 'hidden' })
+            await capture('roar')
+            await tap('pause')
+            const hit = (await read()).game!
+            const cast = hit.effects.find(f => f.text === '포효')!
+            assert.deepEqual([cast.x, cast.y], [forecast.origin.x, forecast.origin.y])
+            for (const t of hit.towers.filter(t => pads.includes(t.pad))) assert.ok(t.cd >= .97 - cast.age)
+            if (!small) assert.ok(hit.towers.find(t => t.pad === 9)!.cd <= .44)
+            log('roar at ' + cast.x + ',' + cast.y.toFixed(1) + ' after reload · age ' + cast.age.toFixed(2) +
+              ' · pad/cooldown ' + hit.towers.map(t => t.pad + '/' + t.cd.toFixed(2)).join(' '))
+            await tap('close')
+            await fast()
+          } else await page.waitForTimeout(690)
           await capture(arena.boss)
           if (i === 1) {
             await tap('pause')
@@ -181,7 +221,7 @@ async function play(browser: Browser, strategy: Strategy) {
       }
     }
     assert.deepEqual(errors, [])
-    log('PASS native 3× ' + viewport.width + 'x' + viewport.height + ', 6 waves, ' + taps + ' taps, 0 errors')
+    log('PASS native 1×/3× ' + viewport.width + 'x' + viewport.height + ', 6 waves, ' + taps + ' taps, 0 errors')
   } catch (error) {
     log('FAIL ' + taps + ' taps ' + JSON.stringify(errors) + '\n' + await page.locator('body').innerText())
     await capture('failure').catch(() => {})

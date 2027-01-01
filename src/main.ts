@@ -105,7 +105,13 @@ function trainingHint(g:Game) {
   return !p.tutorial&&g.mode==='campaign'&&g.stage===1&&g.wave===0&&!g.towers.length
 }
 function paint(g:Game){
-  board?.paint(g,p.skin,p.settings.motion&&!reducedMotion.matches?anim:0,pad,kind,trainingHint(g))
+  const roar=engine.roarForecast(g)
+  const warning=node('roar')
+  const text=!roar?'':pad!==-1||kind?
+    '포효 '+roar.seconds.toFixed(1)+'초'+(pad===-1?'':roar.pads[pad]?' · 범위 안':' · 범위 밖'):
+    roar.towers.length?'포효 위험 · 탑 '+roar.towers.length+'기':'포효 범위에 탑 없음'
+  if(warning.textContent!==text)warning.textContent=text
+  board?.paint(g,p.skin,p.settings.motion&&!reducedMotion.matches?anim:0,pad,kind,trainingHint(g),roar)
 }
 function refresh(g:Game) {
   const selected=g.towers.find(t=>t.pad===pad)

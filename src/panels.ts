@@ -7,7 +7,7 @@ import { ARENAS, GIFTS, arenaFor, nextLeg, stageFor, totalCs, totalStars } from 
 import { TRIALS, trialOf, medalNames, type TrialRecord } from './trials'
 import { icon, medal, stars } from './icons'
 import { btn, close, money, art, towerKeys, towerList, stageNo, dailyMap, battleLabel, perkButton, shortcuts } from './ui'
-import { TOWERS, ENEMIES, STAGES, PERKS, waveIndex, startingGold, arrivalPath } from './engine'
+import { TOWERS, ENEMIES, STAGES, PERKS, waveIndex, startingGold, arrivalPath, roarForecast } from './engine'
 import type { Game, EnemyKind, TowerKind, Training } from './model'
 
 export const panel=(title:string,body:string,back='close')=>
@@ -242,8 +242,15 @@ export function options(p:Profile,inGame:boolean) {
     <input id="file" type="file" accept=".json,application/json" hidden>`,inGame?'pause':'close')
 }
 export function pauseView(g:Game){
+  const roar=roarForecast(g)
+  const targets=roar?.towers.map(t=>(t.pad+1)+'번 '+TOWERS[t.kind].name).join(' · ')
+  const advice=g.light?.left?'시간등이 켜진 동안 포효도 늦춰져요.':
+    g.light&&!g.light.used?'시간등을 켜면 포효를 2초 늦출 수 있어요.':
+    '붉은 원 안의 탑은 1초간 멈춰요. 원 밖에 지으세요.'
   return `<div class="center"><small>${battleLabel(g)} ${stageFor(g).name}</small>
     <h2>일시정지</h2><p>웨이브 ${waveIndex(g)+1} · 처치 ${g.kills} · 생명 ${g.life}/${g.maxLife}</p>
+    ${roar?`<p class="tip">포효까지 ${roar.seconds.toFixed(1)}초 · ${targets?'탑 '+roar.towers.length+'기 위험':'범위 안에 탑 없음'}
+      ${targets?'<br>'+targets:''}<small>${advice}</small></p>`:''}
     ${btn('close',icon('play',16)+' 계속하기','primary wide')}
     <div class="row">${btn('intel',icon('book')+' 전투 정보','secondary')+btn('settings',icon('gear')+' 설정','secondary')}</div>
     <div class="row">${btn('restart',icon('retry')+' 재도전','secondary')+

@@ -7,7 +7,10 @@ import { arenaFor, GIFTS, stageFor, takesGift } from './relay'
 export { ENEMIES, PERKS, STAGES, TOWERS }
 
 const TICK = 1 / 50
+export const ROAR_RADIUS = 96
+export const ROAR_WARNING = 3
 const separation = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
+const inRoar = (p: Point, origin: Point) => separation(p, origin) <= ROAR_RADIUS
 const center = (g: Game, t: Tower) => STAGES[g.stage - 1].pads[t.pad]
 const routes = STAGES.map(stage => stage.paths.map(points => {
   const lengths = [0]
@@ -197,15 +200,14 @@ function skill(g: Game, e: Enemy) {
     case 'eclipse':
       e.ability = 4
       for (const t of g.towers) {
-        if (separation(center(g, t), e) <= 96) t.cd = Math.max(1, t.cd)
+        if (inRoar(center(g, t), e)) t.cd = Math.max(1, t.cd)
       }
-      effect(g, 'boss', e, { radius: 96, text: '포효', duration: 1 })
+      effect(g, 'boss', e, { radius: ROAR_RADIUS, text: '포효', duration: 1 })
       break
   }
 }
-function move(g: Game, e: Enemy) {
+function advance(g: Game, e: Enemy, total: number) {
   const spec = ENEMIES[e.kind]
-  const { total } = routes[g.stage - 1][e.path]
   e.elapsed += TICK
   e.slow = Math.max(0, e.slow - TICK)
   if (e.kind !== 'guard') e.ability = Math.max(0, e.ability - TICK)
@@ -217,6 +219,31 @@ function move(g: Game, e: Enemy) {
   if (e.kind === 'wisp' && !e.slow && e.elapsed % 3 < 1) speed *= 2
   if (e.slow) speed *= spec.boss ? 0.8 : 0.55
   e.distance += speed * TICK
+}
+
+// Project only the dragon's movement, never attacks, spawns or effects. Recompute
+// after fresh frost hits. The lamp suspends both travel and the cast clock.
+export function roarForecast(g: Game) {
+  if (g.phase !== 'wave') return
+  const dragon = g.enemies.find(e => e.kind === 'eclipse')
+  if (!dragon || dragon.ability > ROAR_WARNING) return
+  const origin = { ...dragon }
+  const { total } = routes[g.stage - 1][origin.path]
+  do {
+    advance(g, origin, total)
+    if (origin.distance >= total) return
+  } while (origin.ability > 0)
+  locate(g, origin)
+  const pads = STAGES[g.stage - 1].pads.map(p => inRoar(p, origin))
+  const towers = g.towers.filter(t => pads[t.pad])
+  const seconds = Math.ceil(dragon.ability * 10) / 10
+  return { origin, pads, towers, seconds, remaining: dragon.ability / ROAR_WARNING }
+}
+
+function move(g: Game, e: Enemy) {
+  const spec = ENEMIES[e.kind]
+  const { total } = routes[g.stage - 1][e.path]
+  advance(g, e, total)
   if (e.distance >= total) {
     g.life = Math.max(0, g.life - (spec.boss ? g.life : e.kind === 'shell' ? 2 : 1))
     e.hp = 0

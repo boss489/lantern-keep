@@ -3,7 +3,7 @@ import { laneColors } from './scouting'
 import { lit } from './expedition'
 import { drawEnemy, drawKeep, drawTower } from './art'
 import { trialOf } from './trials'
-import { beamWidth, inBeam, linksTo, ENEMIES, range, waveIndex, STAGES, TOWERS } from './engine'
+import { beamWidth, inBeam, linksTo, ENEMIES, range, waveIndex, ROAR_RADIUS, type roarForecast, STAGES, TOWERS } from './engine'
 import { disk, glow, ground, type Ctx } from './landscape'
 import type { Effect, Game, Point, Skin, Stage, TowerKind } from './model'
 
@@ -193,7 +193,7 @@ export class Board {
     this.background=ground(stage)
     this.preview=trails(stage,!!trialOf(g)?.towers.includes('prism'))
   }
-  paint(g:Game,skin:Skin,t:number,selected:number,blueprint:TowerKind|null,guide:boolean) {
+  paint(g:Game,skin:Skin,t:number,selected:number,blueprint:TowerKind|null,guide:boolean,roar:ReturnType<typeof roarForecast>) {
     const c=this.c,s=STAGES[g.stage-1]
     c.drawImage(this.background,0,0,360,450)
     if(g.phase==='ready')c.drawImage(this.preview,0,0,360,450)
@@ -250,6 +250,17 @@ export class Board {
       }
       c.save();c.setLineDash([5,4]);c.lineDashOffset=-t*12
       ring(c,pt.x,pt.y,r,color[k]);c.restore()
+    }
+    if(roar){
+      const {x,y}=roar.origin
+      c.save()
+      disk(c,x,y,ROAR_RADIUS,'#ff374b39')
+      ring(c,x,y,ROAR_RADIUS,'#45162c',5)
+      c.setLineDash([10,6])
+      ring(c,x,y,ROAR_RADIUS,'#ffae81',3)
+      // Keep the boundary fixed as the inner ring closes on the cast point.
+      ring(c,x,y,ROAR_RADIUS*roar.remaining,'#ffdfacaa',1.5)
+      c.restore()
     }
     const source=prism??(ghost?.kind==='prism'?ghost:null)
     if(source) {
@@ -309,6 +320,18 @@ export class Board {
       c.fillRect(x-w/2,h,w*Math.max(0,m.hp/m.maxHp),3)
     }
     for(const fx of g.effects)spell(c,fx)
+    if(roar)for(const [i,{x,y}] of s.pads.entries()){
+      if(!roar.pads[i])continue
+      if(roar.towers.some(t=>t.pad===i)){
+        disk(c,x+16,y-20,12,'#41152b')
+        disk(c,x+16,y-20,10,'#dc344c')
+        ring(c,x+16,y-20,10,'#ffe595',1.6)
+        label(c,x+16,y-14,'!','#fff8df',17)
+      }else{
+        ring(c,x,y,18,'#57142c',5)
+        ring(c,x,y,18,'#ff856d',3)
+      }
+    }
     if(trial?.escort)for(const e of g.enemies){
       if(e.kind==='guard'&&e.ability>0)guardClock(c,e.x,e.y,e.ability)
     }
