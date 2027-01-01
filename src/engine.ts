@@ -205,6 +205,8 @@ function summon(g: Game, kind: EnemyKind, path: number, distance = 0, scale = 1)
   if (!g.seen.includes(kind)) g.seen.push(kind)
   effect(g, 'spawn', e, { radius: spec.boss ? 29 : 13 })
 }
+export const shieldCapacity = (e: Enemy) => e.kind === 'tide' ? Math.ceil(e.maxHp * 0.08) : e.maxHp
+
 function skill(g: Game, e: Enemy) {
   switch (e.kind) {
     case 'sage':
@@ -212,7 +214,7 @@ function skill(g: Game, e: Enemy) {
       for (const ally of g.enemies) {
         if (ally === e || ally.hp <= 0 || ally.hp >= ally.maxHp || separation(e, ally) > 81) continue
         ally.hp = Math.min(ally.maxHp, ally.hp + Math.min(35, Math.ceil(ally.maxHp * 0.2)))
-        effect(g, 'heal', ally, { from: e, text: '+', duration: 0.52 })
+        effect(g, 'heal', ally, { targetId: ally.id, duration: 0.52 })
       }
       break
     case 'crown':
@@ -223,7 +225,7 @@ function skill(g: Game, e: Enemy) {
       break
     case 'tide':
       e.ability = 5
-      e.barrier = Math.ceil(e.maxHp * 0.08)
+      e.barrier = shieldCapacity(e)
       effect(g, 'boss', e, { radius: 34, text: '물결 방패', duration: 0.7 })
       break
     case 'eclipse':
@@ -323,15 +325,18 @@ function hit(g: Game, t: Tower, e: Enemy, base: number) {
   if (e.kind === 'shell' && t.kind !== 'star') base *= 0.7
   if (e.kind === 'moth') base *= t.kind === 'volt' ? 1.5 : t.kind === 'bloom' ? 0.5 : 1
   if (e.kind === 'puff' && t.kind === 'bloom') base *= 1.2
+  const shield = e.barrier
   if (e.barrier > 0) {
     const rate = t.kind === 'volt' ? 3 : 1
     const absorbed = Math.min(e.barrier, Math.round(base * rate))
     e.barrier -= absorbed
     base = Math.max(0, base - absorbed / rate)
   }
-  e.hp -= Math.round(base)
+  const hpLost = Math.round(base)
+  e.hp -= hpLost
   if (e.hp > 0) {
-    effect(g, 'hit', e, { duration: 0.14 })
+    effect(g, 'hit', e, { duration: 0.32, targetId: e.id,
+      impact: { tower: t.kind, hpLost, shieldLost: shield - e.barrier } })
     return
   }
   const boss = ENEMIES[e.kind].boss
@@ -597,6 +602,9 @@ export function validGame(value: unknown): value is Game {
     new Set(g.enemies.map(e => e.id)).size !== g.enemies.length) return false
   return Array.isArray(g.effects) && g.effects.length <= 1000 && g.effects.every(f =>
     point(f) && (f.kind !== 'ward' || trial?.escort) && (f.kind !== 'prism' || g.built.includes('prism')) && effectKinds.includes(f.kind) && (f.from === undefined || point(f.from)) &&
+    (f.targetId === undefined || ((f.kind === 'heal' || f.kind === 'hit') && integer(f.targetId, g.nextId - 1) && f.targetId > 0)) &&
+    (f.impact === undefined || (f.kind === 'hit' && f.targetId && f.impact && has(TOWERS, f.impact.tower) &&
+      integer(f.impact.hpLost, 10000) && integer(f.impact.shieldLost, 1000))) &&
     (f.radius === undefined || bounded(f.radius, 250)) && (f.text === undefined ||
       (typeof f.text === 'string' && f.text.length <= 30)) && bounded(f.age, f.duration) &&
       bounded(f.duration, 2) && f.duration > 0)

@@ -24,6 +24,9 @@ export interface Enemy extends Point {
 export interface Effect extends Point {
   kind:TowerKind|'hit'|'death'|'heal'|'leak'|'boss'|'spawn'|'ward'
   from?:Point; radius?:number; text?:string; age:number; duration:number
+  // Older checkpoints only have the world position of the effect.
+  targetId?:number
+  impact?:{tower:TowerKind; hpLost:number; shieldLost:number}
 }
 export interface Game {
   id:string; stage:number; mode:Mode; day:string; training:Training; seed:number

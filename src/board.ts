@@ -1,11 +1,12 @@
 import { GUARD_DELAY } from './balance'
+import { combatEffects, crowdLayers, enemySize } from './combat-effects'
 import { laneColors } from './scouting'
 import { lit } from './expedition'
 import { drawEnemy, drawKeep, drawTower } from './art'
 import { FOG_PENALTY, trialOf } from './trials'
-import { beamWidth, bellCovers, fogClock, sheltered, inBeam, linksTo, minimumRange, nextTarget, ENEMIES, range, waveIndex, ROAR_RADIUS, type roarForecast, STAGES, TOWERS } from './engine'
+import { beamWidth, bellCovers, fogClock, sheltered, inBeam, linksTo, minimumRange, nextTarget, range, shieldCapacity, waveIndex, ROAR_RADIUS, type roarForecast, STAGES, TOWERS } from './engine'
 import { disk, glow, ground, type Ctx } from './landscape'
-import type { Effect, Game, Point, Skin, Stage, TowerKind } from './model'
+import type { Effect, Enemy, Game, Point, Skin, Stage, TowerKind } from './model'
 
 export const color = { star:'#ffcc57', frost:'#67edff', bloom:'#ff8eb0', volt:'#d19bff', bell:'#87f0a4', prism:'#58ffdb',
   ward:'#73e7ff', boss:'#fe607f', spawn:'#c2acff', death:'#fff2b5', leak:'#ff593e', hit:'#ffedba', heal:'#60ff8f' }
@@ -21,10 +22,10 @@ function label(c:Ctx,x:number,y:number,msg:string,col:string,size=11) {
   c.fillStyle=col;c.fillText(msg,x,y)
 }
 
-function spell(c:Ctx,fx:Effect) {
-  const {x,y,kind,from,radius}=fx, a=Math.min(1,fx.age/fx.duration), col=color[kind]
+function spell(c:Ctx,fx:Effect,motion:boolean) {
+  const {x,y,kind,from,radius}=fx, a=motion?Math.min(1,fx.age/fx.duration):0, col=color[kind]
   c.save();c.globalAlpha=1-a*a
-  if(from) {
+  if(from&&kind!=='heal'&&kind!=='bell') {
     const tx=from.x, ty=kind==='prism'?from.y:from.y-12
     c.beginPath(); c.moveTo(tx,ty)
     if(kind==='volt') {
@@ -33,26 +34,30 @@ function spell(c:Ctx,fx:Effect) {
       c.quadraticCurveTo((tx+x)/2,(ty+y)/2-38,x,y)
     }
     c.lineTo(x,y)
-    c.strokeStyle=col+'55';c.lineWidth=10;c.stroke()
+    if(motion){c.strokeStyle=col+'55';c.lineWidth=9;c.stroke()}
     c.strokeStyle=col;c.lineWidth=4;c.stroke()
     c.strokeStyle='#fffceb';c.lineWidth=1.7;c.stroke()
-    glow(c,tx,ty,16,col)
   }
   if(radius) {
-    const r=radius*(.28+.72*Math.sin(a*Math.PI/2))
-    disk(c,x,y,r,col+'33')
-    ring(c,x,y,r,col,3*(1-a))
+    const r=motion?radius*(.28+.72*Math.sin(a*Math.PI/2)):radius
+    disk(c,x,y,r,col+'20')
+    ring(c,x,y,r,col,2*(1-a))
     if(kind==='bell'||kind==='boss')ring(c,x,y,r*.76,col)
   }
-  if(kind!=='hit') {
-    const n=kind==='death'?9:6
+  if(kind==='death'||kind==='spawn') {
+    const n=kind==='death'?6:4
     for(let i=0;i<n;i++){
-      const t=i*6.28/n+a*(kind==='frost'?0:.65), l=(radius||25)*(.27+a*.72)
-      disk(c,x+l*Math.cos(t),y+l*Math.sin(t),(1-a)*3+.6,col,1.3)
+      const t=i*6.28/n+a*.65, l=(radius||25)*(.27+a*.72)
+      disk(c,x+l*Math.cos(t),y+l*Math.sin(t),(1-a)*2+.6,col,1.3)
     }
-    glow(c,x,y,(1-a)*24+1,col)
-    disk(c,x,y,(1-a)*5+.2,'#fffae1')
+    glow(c,x,y,(1-a)*16+1,col)
   }
+  c.restore()
+}
+
+function notice(c:Ctx,fx:Effect,motion:boolean) {
+  const {x,y,kind}=fx,a=motion?fx.age/fx.duration:0,col=color[kind]
+  c.save()
   if(fx.text){
     if(kind==='ward'||kind==='frost'){
       c.globalAlpha=Math.min(1,3*(1-a))
@@ -60,6 +65,39 @@ function spell(c:Ctx,fx:Effect) {
     }else label(c,Math.max(28,Math.min(332,x)),Math.max(15,y-16-18*a),fx.text,col,kind==='boss'?14:12)
   }
   c.restore()
+}
+
+// The coloured tail is the most recent loss, never part of the remaining fill.
+function vitals(c:Ctx,m:Enemy,size:number,hit:Effect['impact'],healed:boolean){
+  const {x,y}=m,w=size*.82,h=y-size*.57-7,left=x-w/2
+  const shield=m.barrier>0||!!hit?.shieldLost
+  c.fillStyle='#17182d'
+  c.fillRect(left-1,h-(shield?6:1),w+2,shield?11:6)
+  const hp=w*m.hp/m.maxHp
+  c.fillStyle=m.hp/m.maxHp>.4?'#a3ef72':'#ff806d'
+  c.fillRect(left,h,hp,4)
+  if(hit?.hpLost){
+    c.fillStyle=color[hit.tower]
+    c.fillRect(left+hp,h,Math.min(w-hp,w*hit.hpLost/m.maxHp),4)
+    c.fillStyle='#fff'
+    c.fillRect(left+hp-1,h-1,2,6)
+  }
+  if(shield){
+    const capacity=shieldCapacity(m),remaining=w*Math.min(1,m.barrier/capacity)
+    c.fillStyle='#54dcff'
+    c.fillRect(left,h-5,remaining,3)
+    if(hit?.shieldLost){
+      c.fillStyle='#fff'
+      c.fillRect(left+remaining,h-5,Math.min(w-remaining,w*hit.shieldLost/capacity),3)
+    }
+  }
+  if(healed){
+    const cx=x-size*.4,cy=y-10
+    disk(c,cx,cy,8,'#0c342c')
+    c.fillStyle=color.heal
+    c.fillRect(cx-5,cy-1.5,10,3)
+    c.fillRect(cx-1.5,cy-5,3,10)
+  }
 }
 
 // The tinted strip matches the round-ended hit area. Use a dashed core for
@@ -331,10 +369,12 @@ export class Board {
       c.strokeStyle='#44255c';c.lineWidth=4;c.stroke(bolt)
       c.fillStyle='#fff987';c.fill(bolt);c.restore()
     }
+    const motion=t>0 // main passes a stopped clock for either reduced-motion setting.
+    const {hits,healed,spells,notices}=combatEffects(g.effects,motion)
     drawKeep(c,castle.x,castle.y-6,68,t,skin)
     for (const tw of g.towers) {
       const {x,y}=s.pads[tw.pad]
-      const active=g.effects.find(e=>e.from&&e.from.x===x&&e.age<.15&&e.kind===tw.kind)
+      const active=motion&&spells.some(e=>e.from?.x===x&&e.from.y===y&&e.age<.15&&e.kind===tw.kind)
       const height=active?51:48
       drawTower(c,tw.kind,x,y-10,height,tw.level,t,skin)
       if(tw.focus==='sage'){
@@ -355,34 +395,42 @@ export class Board {
     if(ghost) {
       c.globalAlpha=.68;drawTower(c,ghost.kind,pt.x,pt.y-10,47,1,t,skin);c.globalAlpha=1
     }
-    for (const m of [...g.enemies].sort((a,b)=>a.y-b.y)) {
-      const {x,y}=m, size=ENEMIES[m.kind].boss?53:m.kind==='guard'?36:29
+    // Keep the trails under the crowd and all tactical markers above them.
+    for(const fx of spells)spell(c,fx,motion)
+    for(const fx of notices)spell(c,fx,motion)
+    const {sprites,markers}=crowdLayers(g.enemies,next)
+    for (const m of sprites) {
+      const {x,y}=m,size=enemySize(m)
       if(m.slow>0) {
         if(trial?.needsFrost)ring(c,x,y-3,size*.63,'#9affff')
         disk(c,x,y+6,size*.53,'#90ecffb0',7)
-        label(c,x+12,y-10,'❄','#baf7ff')
       }
       drawEnemy(c,m.kind,x,y-3,size,(frozen?0:t)+m.id)
-      if(next?.id===m.id){
-        ring(c,x,y-3,size*.7,'#182039',4)
-        ring(c,x,y-3,size*.7,'#fff4b0',2)
-      }
       if(trial?.hunt&&m.kind==='sage'){
         ring(c,x,y-3,size*.63,'#e0ffa3',1.5)
-        label(c,x,y-27,Math.ceil(m.ability*10)/10+'s','#ecffcd',10)
       }
       if(frozen)ring(c,x,y-3,size*.62,'#fff9c4')
       if(m.barrier>0){
         disk(c,x,y-3,size*.59,'#33ceff44')
         ring(c,x,y-3,size*.59,'#affaff')
-        ward(c,Math.min(351,x+size*.42),Math.max(9,y-size*.35))
       }
-      const w=size*.82, h=y-size*.57-7
-      c.fillStyle='#251c34';c.fillRect(x-w/2-1,h-1,w+2,5)
-      c.fillStyle=m.hp/m.maxHp>.4?'#a3ef72':'#ff806d'
-      c.fillRect(x-w/2,h,w*Math.max(0,m.hp/m.maxHp),3)
     }
-    for(const fx of g.effects)spell(c,fx)
+    for(const m of markers){
+      const {x,y}=m,size=enemySize(m)
+      if(m===next){
+        ring(c,x,y-3,size*.7,'#182039',4)
+        ring(c,x,y-3,size*.7,'#fff4b0',2)
+      }
+      if(m.slow>0){
+        disk(c,x+12,y+5,8,'#163c63')
+        label(c,x+12,y+9,'❄','#baf7ff',13)
+      }
+      if(m.barrier>0)ward(c,Math.min(351,x+size*.42),Math.max(9,y-size*.35))
+      vitals(c,m,size,hits.get(m.id),healed.has(m.id))
+    }
+    if(trial?.hunt)for(const m of sprites)if(m.kind==='sage')
+      label(c,m.x,m.y-27,Math.ceil(m.ability*10)/10+'s','#ecffcd',10)
+    for(const fx of notices)notice(c,fx,motion)
     if(roar)for(const [i,{x,y}] of s.pads.entries()){
       if(!roar.pads[i])continue
       if(roar.towers.some(t=>t.pad===i)){

@@ -5,6 +5,7 @@ import {
   damage, range, interval, refund, upgradeCost, step, validGame, ignite, roarForecast,
 } from '../src/engine'
 import { standardTowers as kinds } from '../src/model'
+import { combatEffects, crowdLayers } from '../src/combat-effects'
 import type { Enemy, EnemyKind, Game, Point, TowerKind } from '../src/model'
 import { emptyTraining, run } from './strategies'
 
@@ -146,6 +147,9 @@ for (const kind of kinds) {
     for (const x of [48,68,88,108,128]) target(g, 'puff', x)
     step(g, 0.02)
     const affected = g.enemies.filter(e => e.hp < e.maxHp)
+    const { hits } = combatEffects(g.effects, true)
+    assert.equal(hits.size, affected.length)
+    for (const e of affected) assert.deepEqual(hits.get(e.id), {tower:kind,hpLost:e.maxHp-e.hp,shieldLost:0})
     assert.equal(affected.length, { star: 1, frost: 3, volt: 4, bloom: 3, bell: 5 }[kind])
     assert.equal(g.enemies.at(-1)!.hp < 1000, true)
     assert.equal(g.effects.filter(f => f.kind === kind).length, kind === 'volt' ? 4 : 1)
@@ -180,6 +184,65 @@ for (const kind of kinds) {
     assert.equal(g.gold, 0)
   })
 }
+
+test('Shield-only and overflow hits track the moving recipient and survive v1 reloads', () => {
+  for (const barrier of [80, 69, 30]) {
+    const g = arena('volt'), e = target(g, 'tide')
+    e.barrier = barrier
+    step(g, .12)
+    const fx = g.effects.find(f => f.kind === 'hit')!
+    assert.notEqual(fx.x, e.x)
+    const saved = JSON.parse(JSON.stringify(g))
+    assert.ok(validGame(saved))
+    assert.deepEqual(combatEffects(saved.effects, false).hits.get(e.id), {
+      tower:'volt', hpLost:barrier === 30 ? 13 : 0, shieldLost:Math.min(barrier,69),
+    })
+    for(const change of [{targetId:g.nextId},{impact:null},{impact:{...fx.impact,hpLost:-1}},
+      {impact:{...fx.impact,tower:'unknown'}}]) {
+      assert.equal(validGame({...g,effects:[{...fx,...change}]}),false)
+    }
+    delete fx.impact
+    delete fx.targetId
+    fx.duration = .14
+    assert.ok(validGame(g))
+    step(g,.4)
+    step(saved,.4)
+    assert.deepEqual(saved,g)
+  }
+})
+
+test('Crowded markers prefer the live target without reordering enemies or merging their health', () => {
+  const g=arena(),a=target(g,'puff'),b=target(g,'sage'),far=target(g,'puff',180)
+  assert.deepEqual(crowdLayers(g.enemies).markers,[far,b])
+  const {sprites,markers}=crowdLayers(g.enemies,a)
+  assert.equal(sprites.at(-1),a)
+  assert.deepEqual(markers,[far,a])
+  assert.deepEqual(g.enemies,[a,b,far])
+})
+
+test('Overlapping heals collapse per recipient, with a separate budget for decoration', () => {
+  const g=arena()
+  for(let i=0;i<2;i++)target(g,'sage').ability=0
+  const ally=target(g,'dash')
+  ally.hp=10
+  step(g,.02)
+  assert.equal(ally.hp,80)
+  assert.equal(g.effects.length,2)
+  const point={x:110,y:70,age:0,duration:.5}
+  for(let i=0;i<20;i++)g.effects.push({...point,kind:i%2?'death':'spawn'})
+  g.effects.push({...point,kind:'leak',text:'−1'},{...point,kind:'ward',text:'방패'},
+    {...point,kind:'frost',text:'차단'},{...point,kind:'heal',text:'+',from:{x:100,y:70}},
+    {...point,kind:'volt',from:{x:90,y:80}})
+  const before=structuredClone(g.effects)
+  for(const motion of [true,false]){
+    const {healed,spells,notices}=combatEffects(g.effects,motion)
+    assert.deepEqual([...healed],[ally.id])
+    assert.equal(spells.length,motion?5:1)
+    assert.equal(spells.at(-1)?.kind,'volt')
+    assert.deepEqual(notices.map(f=>f.text),['−1','방패','차단','+'])
+  }
+  assert.deepEqual(g.effects,before)
+})
 
 test('종루 가속은 사거리 안에서 가장 높은 단계 한 번만 적용', () => {
   const g = fresh()
