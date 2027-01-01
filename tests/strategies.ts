@@ -48,3 +48,24 @@ export function run(
   }
   return g
 }
+
+// A pair builds a tower on a zero-based pad. A number upgrades that pad.
+// Each row is a complete medal run, with purchases only between waves.
+export interface TrialPlan {
+  stage: number
+  waves: (number | [number, TowerKind])[][]
+  perks: string[]
+}
+export const trialPlans: TrialPlan[][] = [
+  [
+    { stage: 3, waves: [[[3,'star'],[2,'star'],[4,'star']], [3], [3]], perks: ['power','power'] },
+    { stage: 5, waves: [[[0,'bloom'],[1,'bloom'],[2,'frost']], [[4,'bloom']], [[3,'frost']]], perks: ['power','power'] },
+    { stage: 9, waves: [[[1,'volt'],[2,'volt']], [[3,'volt']], [[4,'volt'],4]], perks: ['power','power'] },
+    { stage: 11, waves: [[[5,'frost'],[7,'star'],7,[4,'frost'],[6,'star'],[8,'frost']], [7], []], perks: ['power','power'] },
+  ], [
+    { stage: 3, waves: [[[3,'star'],3,[4,'star']], [3], [4]], perks: ['haste','reach'] },
+    { stage: 5, waves: [[[1,'bloom'],[0,'frost'],[4,'bloom']], [[5,'bloom']], [[2,'bloom']]], perks: ['haste','reach'] },
+    { stage: 9, waves: [[[0,'volt'],0,[3,'volt']], [3], [[4,'volt']]], perks: ['power','power'] },
+    { stage: 11, waves: [[[5,'frost'],[7,'star'],7,[4,'frost'],[6,'star'],[3,'frost']], [7], [6]], perks: ['reach','power'] },
+  ],
+]

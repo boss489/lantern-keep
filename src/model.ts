@@ -1,6 +1,6 @@
 export type TowerKind = 'star' | 'frost' | 'bloom' | 'volt' | 'bell'
 export type EnemyKind = 'puff' | 'dash' | 'shell' | 'moth' | 'bud' | 'sage' | 'wisp' | 'crown' | 'tide' | 'eclipse'
-export type Mode = 'campaign' | 'free' | 'daily' | 'relay'
+export type Mode = 'campaign' | 'free' | 'daily' | 'relay' | 'trial'
 export type Skin = 'default' | 'rose' | 'moon' | 'jade'
 export interface Training { power:number; life:number; gold:number }
 export interface Point { x:number; y:number }
@@ -31,5 +31,6 @@ export interface Game {
   towers:Tower[]; enemies:Enemy[]; effects:Effect[]; perks:string[]; choices:string[]
   seen:EnemyKind[]; built:TowerKind[]; upgrades:number; kills:number; bosses:number
   spawned:number; nextSpawn:number; nextId:number; remainder:number
+  spent?:number // Trial construction and upgrade costs, before resale refunds.
   light?:{ used:boolean; left:number; buds?:Pick<Enemy,'path'|'distance'>[] }
 }

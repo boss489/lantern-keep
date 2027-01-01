@@ -1,3 +1,4 @@
+import { trialFor } from './trials'
 import { parseWave, STAGES } from './maps'
 import type { Game, Mode, Stage } from './model'
 
@@ -24,7 +25,8 @@ export const ARENAS = encounters.map(a => ({ ...a, waves: a.waves.map(parseWave)
 export const GIFTS = ['power', 'reach', 'haste']
 export const takesGift = (mode: Mode, stage: number) => mode === 'relay' && stage !== ARENAS[0].id
 export const arenaFor = (stage: number) => ARENAS.find(a => a.id === stage)
-export const stageFor = (g: Game): Stage => g.mode === 'relay' ? arenaFor(g.stage)! : STAGES[g.stage - 1]
+export const stageFor = (g: Game): Stage => g.mode === 'relay' ? arenaFor(g.stage)! :
+  g.mode === 'trial' ? trialFor(g.stage)! : STAGES[g.stage - 1]
 
 // Integer centiseconds reflect active simulation time at any playback speed.
 interface Leg { stars: number; cs: number }

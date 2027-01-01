@@ -22,6 +22,7 @@ const shapes = {
   retry:'<path d="M5 8a8 8 0 1 1-1 7M4 3v6h6" stroke-width="2.5"/>',
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 12v5m0-10v.2" stroke-width="2.5"/>',
   map:'<path d="m2 5 7-2 6 2 7-2v16l-7 2-6-2-7 2Zm7-2v16m6 2V5"/>',
+  medal:'<path d="M5 2h5l5 9-5 2Z" fill="#db5471" stroke="#fd95a0"/><path d="M19 2h-5L9 11l5 2Z" fill="#27888a" stroke="#7de8d1"/><path d="M12 8l7 3v4q-1 5-7 8-6-3-7-8v-4Z" fill="currentColor" stroke="#fff4cd" stroke-width="1.2"/><path d="M12 10l1.6 3.6L17 15l-3.4 1.4L12 20l-1.6-3.6L7 15l3.4-1.4Z" fill="#593656" stroke="none"/>',
   crown:'<path fill="#ffb646" stroke="#fff49d" d="M2 6l5 4 5-7 5 7 5-4-3 13H5Z"/>',
 }
 export type Icon = keyof typeof shapes
@@ -30,4 +31,8 @@ export function icon(key:Icon, size=20) {
 }
 export function stars(n:number) {
   return [1,2,3].map(x=>`<i class="${x>n?'empty':''}">${icon('star',19)}</i>`).join('')
+}
+
+export function medal(rank:number,size=22) {
+  return `<span class="medal" style="color:${['#65829c','#e79256','#c7e5ff','#ffce44'][rank]}">${icon('medal',size)}</span>`
 }

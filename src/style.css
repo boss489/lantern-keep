@@ -273,3 +273,42 @@ article strong{font-size:15px}
   .gifts .perk p{font-size:11px}
   .relay-route canvas{max-width:36px}
 }
+
+.relay-door.trials-door{margin-top:9px;background:linear-gradient(120deg,#265456,#132f45);border-color:#6db5aa}
+.trials-door .medal{flex:none;margin:5px 6px}
+.trials-door small{color:#b4e9db}
+.medal{display:inline-flex;vertical-align:middle;filter:drop-shadow(0 2px 2px #08142980)}
+.trial-tabs{grid-template-columns:repeat(4,1fr)}
+.trial-tabs small,.medal-guide span,#trial-meter span{display:flex;align-items:center;justify-content:center;gap:3px}
+.trial-brief{background:linear-gradient(120deg,#205259,#132641);border-color:#529d98}
+.trial-brief strong{display:block;margin-top:4px;font-size:14px;color:#aaf1dc}
+.medal-guide{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;align-items:center;
+ padding:7px 3px;background:#0b1c30;border-radius:13px;margin:8px 0;font-size:13px}
+.medal-guide span:nth-child(3){flex-basis:100%;color:var(--gold);font-weight:bold}
+.towers .trial-card:nth-child(2){grid-column:2/-1}
+.towers .trial-card{grid-column:3/-1;background:linear-gradient(145deg,#19454b,#13213a);border-color:#5ea8a3}
+#trial-meter{display:grid;gap:3px;justify-items:center}
+#trial-meter .warning{color:#ffac94}
+.result>.medal{margin:8px auto}
+@media(max-width:365px),(max-height:710px){
+  .trial-brief>canvas{display:none}
+  .trial-brief h2{font-size:17px}
+  .trial-brief strong,.trial-brief p,.medal-guide{font-size:12px}
+  .trial-tabs small{font-size:11px}
+  #trial-meter{font-size:12px;gap:1px}
+}
+#trial-meter{width:100%}
+#trial-meter>i{display:block;width:76%;height:4px;border-radius:3px;background:#0b1b2b}
+#trial-meter>i>i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#76dcca,#ffd263)}
+@media (orientation:landscape) and (min-width:520px) and (max-height:500px){
+  .sheet:has(.trial-tabs){display:grid;grid-template-columns:1fr 1fr;column-gap:10px}
+  .sheet:has(.trial-tabs) .heading{grid-column:1/-1;margin-bottom:5px;padding:0 0 4px}
+  .trial-goal{grid-area:2/2/4;align-self:center}
+  .trial-goal p{font-size:11px;margin:6px 0 0}
+  .trial-goal .medal-guide{margin:0 0 4px}
+  .trial-brief{margin:5px 0 0;padding:4px}
+  .trial-brief small{font-size:10px}
+  .trial-tabs{gap:2px}
+  .trial-tabs button{padding:1px;gap:0;font-size:12px}
+  .trial-tabs canvas{max-width:29px}
+}

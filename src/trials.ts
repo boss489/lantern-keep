@@ -1,0 +1,71 @@
+import { parseWave, STAGES } from './maps'
+import type { Game, Stage, TowerKind } from './model'
+
+interface Trial extends Stage {
+  towers: TowerKind[]
+  gold: number
+  par: number
+  rule: string
+  limit?: number
+  noUpgrade?: boolean
+  charged?: number[][]
+  needsFrost?: boolean
+  group: number
+  gap: number
+  health: number
+}
+
+// Each group arrives together, one enemy per route. Paths and pads stay in
+// campaign coordinates so the board and the engine use the same geometry.
+export const TRIALS: Trial[] = [
+  {
+    ...STAGES[2], name: '별빛 초소', towers: ['star'], gold: 210, par: 371,
+    limit: 3, rule: '탑은 최대 3기', group: 1, gap: .52, health: 1.5,
+    tip: '별빛은 등딱지의 갑옷을 무시해요. 두 길이 합쳐지는 굽이에 탑을 세우고 강화하세요.',
+    waves: ['ssdd sspp ssdd', 'shss ddss hssd ddss', 'sshh ssdd sssh hssd ddss'].map(parseWave),
+  },
+  {
+    ...STAGES[4], name: '꽃불 여울', towers: ['bloom', 'frost'], gold: 255, par: 445,
+    noUpgrade: true, rule: '강화 금지', group: 1, gap: .42, health: 2,
+    tip: '새싹이가 둘로 갈라져요. 서리로 무리를 묶고 꽃불이 연달아 터지도록 길을 따라 배치하세요.',
+    waves: ['bbpp bppb bppb bbpp', 'bbdh bbbd dhbb ppbb ddbb', 'bbbh ddbb hhbb ddbb bbbh ddbb'].map(parseWave),
+  },
+  {
+    ...STAGES[8], name: '천둥 고개', towers: ['volt'], gold: 290, par: 490,
+    charged: [[0,1],[2,3,8],[4,5,6,7]], rule: '번개 자리 공격 2배', group: 2, gap: .68, health: 2.25,
+    tip: '달나방이 양쪽에서 함께 와요. 번개 표식이 윗길에서 교차로, 아랫길로 옮겨 가요.',
+    waves: ['mmmm mmdd mmmm mmdd', 'mmhh mmww mmhh ddmm mmww', 'sshh mmww mmhh ssmm wwmm hhmm'].map(parseWave),
+  },
+  {
+    ...STAGES[10], name: '서리 결계', towers: ['frost', 'star'], gold: 530, par: 560,
+    needsFrost: true, rule: '둔화 중에만 별빛 공격', group: 3, gap: 1.16, health: 1,
+    tip: '세 길에서 동시에 몰려와요. 서리탑과 별빛탑의 사거리를 겹치고 가장 짧은 오른쪽 길부터 막으세요.',
+    waves: ['ddd www ddw wdw www', 'dww wdd ssd www wwd dwd', 'ssw www ddw wws sdd www wdw'].map(parseWave),
+  },
+]
+export const trialFor = (stage: number) => TRIALS.find(t => t.id === stage)
+export const trialOf = (g: Game) => g.mode === 'trial' ? trialFor(g.stage) : undefined
+export const medalNames = ['미획득', '동메달', '은메달', '금메달']
+export const medalRank = (g: Game) => g.life !== g.maxLife ? 1 : g.spent! > trialFor(g.stage)!.par ? 2 : 3
+
+export interface TrialRecord { medal: number; wins: number; bestSpent: number }
+export type TrialBook = Partial<Record<number, TrialRecord>>
+
+export function recordTrial(previous: TrialRecord | undefined, g: Game): TrialRecord {
+  const medal = medalRank(g), best = previous?.medal ?? 0
+  return {
+    medal: Math.max(medal, best), wins: (previous?.wins ?? 0) + 1,
+    bestSpent: !previous || medal > best ? g.spent! :
+      medal < best ? previous.bestSpent : Math.min(g.spent!, previous.bestSpent),
+  }
+}
+
+export function validTrials(book: TrialBook) {
+  return book && typeof book === 'object' && !Array.isArray(book) &&
+    Object.entries(book).every(([key, r]) => {
+      const trial = TRIALS.find(t => String(t.id) === key)
+      return trial && r && [1,2,3].includes(r.medal) && Number.isSafeInteger(r.wins) && r.wins > 0 &&
+        Number.isInteger(r.bestSpent) && r.bestSpent > 0 && r.bestSpent <= 10000 &&
+        (r.medal === 1 || (r.medal === 3) === (r.bestSpent <= trial.par))
+    })
+}

@@ -1,5 +1,6 @@
 import { ENEMIES, TOWERS } from './balance'
 import { ARENAS, nextLeg, recordLeg, validRelay, type Relay } from './relay'
+import { validTrials, recordTrial, type TrialBook } from './trials'
 import { validGame } from './engine'
 import type { EnemyKind, Game, Skin, TowerKind, Training } from './model'
 
@@ -22,6 +23,7 @@ export interface Profile {
   claimed: string[]
   game: Game | null
   relay?: Relay
+  trials?: TrialBook
   lastRun: string
   dailyDay: string
   adDay: string
@@ -72,6 +74,7 @@ export function finish(p: Profile, g: Game) {
   if (!p.game || p.game.id !== g.id || g.id === p.lastRun ||
       (g.phase !== 'won' && g.phase !== 'lost') ||
       (g.mode === 'relay' && (g.stage !== ARENAS[nextLeg(p.relay)].id || !validGame(g))) ||
+      (g.mode === 'trial' && !validGame(g)) ||
       (g.mode === 'campaign' && g.stage > unlocked(p))) return null
   p.game = null
   p.lastRun = g.id
@@ -94,6 +97,13 @@ export function finish(p: Profile, g: Game) {
     }
     coins += Math.max(0, g.stars - best) * 10
     p.stars[g.stage - 1] = Math.max(g.stars, best)
+  } else if (g.mode === 'trial') {
+    const book = p.trials ??= {}
+    const previous = book[g.stage]
+    const record = recordTrial(previous, g)
+    first = !previous
+    gems = record.medal - (previous?.medal ?? 0)
+    book[g.stage] = record
   } else if (g.mode === 'relay') {
     p.relay = recordLeg(p.relay, g)
   } else if (g.mode === 'daily' && g.day > p.dailyDay) {
@@ -239,6 +249,7 @@ function validProfile(value: unknown): value is Profile {
     (music === undefined || typeof music === 'boolean') &&
     [wins, losses, kills, bosses, upgrades, daily].every(n => count(n)) &&
     unique(p.claimed, missions(p).map(x => x.id)) &&
+    (p.trials === undefined || validTrials(p.trials)) &&
     (p.relay === undefined || validRelay(p.relay)) &&
     (p.game === null || (validGame(p.game) && p.game.id !== p.lastRun &&
       (p.game.mode !== 'relay' || p.game.stage === ARENAS[nextLeg(p.relay)].id) &&

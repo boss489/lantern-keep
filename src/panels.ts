@@ -1,7 +1,8 @@
 import type { Profile } from './profile'
 import { missions, trainCost, PRODUCTS, today } from './profile'
 import { ARENAS, GIFTS, arenaFor, nextLeg, stageFor, totalCs, totalStars } from './relay'
-import { icon, stars } from './icons'
+import { TRIALS, trialOf, medalNames, type TrialRecord } from './trials'
+import { icon, medal, stars } from './icons'
 import { btn, close, money, art, towerKeys, stageNo, dailyMap, battleLabel, perkButton } from './ui'
 import { TOWERS, ENEMIES, STAGES, PERKS, waveIndex, startingGold } from './engine'
 import type { Game, EnemyKind, TowerKind, Training } from './model'
@@ -32,18 +33,22 @@ export function intro(skin:Profile['skin']) {
 }
 export function intel(g:Game,p:Profile,focus:TowerKind|null) {
   const s=stageFor(g),i=waveIndex(g)
+  const trial=trialOf(g)
+  const towers=(trial?.towers??towerKeys).filter(k=>k!==focus)
   const wave=s.waves[i],arena=g.mode==='relay'?arenaFor(g.stage):undefined
   return panel('전투 정보',`<p class="tip">${arena?arena.rule+' · ':''}${s.tip}</p>
+    ${trial?`<strong>${trial.rule} · 쓴 불씨 ${g.spent} / ${trial.par}</strong>
+      ${medalGuide(trial.par)}<p>적 ${trial.group}마리씩 ${trial.gap}초 간격 · 체력 ${trial.health}배</p>`:''}
     ${arena&&i===0?'<h3>두 번째 웨이브에 등장</h3>'+monster(arena.boss):''}
     ${focus?towerInfo(focus,p):''}
     <h3>웨이브 ${i+1} · ${wave.length}마리</h3>
     <div class="lineup">${[...new Set(wave)].map(k=>`<span>${art(k,38)}×${wave.filter(x=>x===k).length}</span>`).join('')}</div>
     ${[...new Set(wave)].map(monster).join('')}
-    <h3>왕국 기술 · 시간등</h3>
-    <p>${g.light?'전투 중에 탑 선택을 해제한 뒤 시간등을 누르세요. 웨이브마다 한 번, 그림자의 이동과 기술, 등장을 2초간 멈춰요. 탑은 계속 공격해요.':'캠페인 1-4에서 사슴왕을 물리치면 사용할 수 있어요.'}</p>
+    ${trial?'':`<h3>왕국 기술 · 시간등</h3>
+    <p>${g.light?'전투 중에 탑 선택을 해제한 뒤 시간등을 누르세요. 웨이브마다 한 번, 그림자의 이동과 기술, 등장을 2초간 멈춰요. 탑은 계속 공격해요.':'캠페인 1-4에서 사슴왕을 물리치면 사용할 수 있어요.'}</p>`}
     <h3>받은 축복</h3><p>${g.perks.map(k=>PERKS[k].name).join(' · ')||'첫 웨이브를 막으면 축복을 고를 수 있어요.'}</p>
-    <h3>마법탑 기본 능력</h3>${towerKeys.filter(k=>k!==focus).map(k=>towerInfo(k,p)).join('')}
-    <h3>별을 받는 조건</h3><p>생명이 가득 차면 3개, 절반 이상이면 2개, 남은 생명이 절반보다 적으면 1개를 받아요. 보스가 성에 닿으면 바로 패배해요.</p>`)
+    ${towers.length?'<h3>마법탑 기본 능력</h3>'+towers.map(k=>towerInfo(k,p)).join(''):''}
+    ${trial?'':`<h3>별을 받는 조건</h3><p>생명이 가득 차면 3개, 절반 이상이면 2개, 남은 생명이 절반보다 적으면 1개를 받아요. 보스가 성에 닿으면 바로 패배해요.</p>`}`)
 }
 export function book(p:Profile,enemy:boolean) {
   return panel('왕국 도감',`<div class="row tabs">
@@ -103,9 +108,12 @@ export function payment(sku:string,gem:boolean){
 export function challenges(p:Profile){
   const day=today(),id=dailyMap(day)
   const leg=nextLeg(p.relay)
+  const gold=TRIALS.filter(t=>p.trials?.[t.id]?.medal===3).length
   return panel('특별 도전',`${btn('relay',`${art(ARENAS[leg].boss,60)}
     <span><strong>보스 연전 · ${leg?(leg+1)+'전 이어하기':'무료 도전'}</strong>
     <small>${leg?leg+'승 · 다음 상대는 '+ENEMIES[ARENAS[leg].boss].name:'보스 셋과 차례로 겨뤄 보세요.'}</small></span>${icon('next')}`,'relay-door')}
+    ${btn('trials',`${medal(3,48)}<span><strong>마법탑 시련 · 금메달 ${gold}/${TRIALS.length}</strong>
+      <small>탑마다 다른 규칙 · 언제든 무료 도전</small></span>${icon('next')}`,'relay-door trials-door')}
     <h3>일일 도전 · ${day}</h3>
     <article>${art('wisp',62)}<div><strong>${stageNo(id)} ${STAGES[id-1].name}</strong><p>적이 15% 더 빨라요. 한국 시각 자정에 지도가 바뀌어요.</p></div></article>
     ${btn('daily',p.dailyDay>=day?'다시 도전 · 코인 20':'오늘의 도전 '+money('coin',60)+money('gem',5),'primary wide')}
@@ -189,5 +197,53 @@ export function relayResult(g:Game,p:Profile,coins:number) {
        ${btn('retry',icon('retry')+' 이번 전투 재도전','primary wide')}
        ${nextLeg(r)?btn('relay','축복 다시 고르기','secondary wide'):''}`}
     ${btn('home',icon('map')+' 지도','secondary wide')}
+  </div>`
+}
+
+function medalGuide(par:number) {
+  return `<div class="medal-guide">
+    <span>${medal(1)}동 · 승리</span><span>${medal(2)}은 · 무피해</span>
+    <span>${medal(3)}금 · 무피해로 불씨 ${par}개 이하 사용</span>
+    <small>탑을 팔아도 쓴 불씨는 줄지 않아요.</small></div>`
+}
+function trialBest(record?:TrialRecord) {
+  return record?`<small>최고 ${medalNames[record.medal]} · 최소 지출 ${record.bestSpent} · ${record.wins}승</small>`:''
+}
+
+export function trials(p:Profile,stage?:number) {
+  const trial=TRIALS.find(t=>t.id===stage)??TRIALS.find(t=>p.trials?.[t.id]?.medal!==3)??TRIALS[0]
+  const tabs=TRIALS.map(t=>{
+    const rank=p.trials?.[t.id]?.medal??0
+    const name=TOWERS[t.towers[0]].name
+    return btn('trials:'+t.id,`${art(t.towers[0],47,p.skin)}<b>${name}</b>
+      <small>${rank?medal(rank,16)+medalNames[rank]:'도전 가능'}</small>`,
+      t===trial?'viewing':'',false,`${name} 시련 ${medalNames[rank]}${t===trial?' 선택됨':''}`)
+  }).join('')
+  return panel('마법탑 시련',`<div class="relay-route trial-tabs">${tabs}</div>
+    <article class="trial-brief">${art(trial.waves[0][0],56)}<div>
+      <h2>${trial.name}</h2>
+      <strong>${trial.towers.map(k=>TOWERS[k].name).join(' + ')} · ${trial.rule}</strong>
+      <p>${trial.tip}</p>
+      <small>${STAGES[trial.id-1].name} · ${trial.waves.length}웨이브 · 시작 ${money('flame',trial.gold)}</small>
+    </div></article>
+    <div class="trial-goal">${medalGuide(trial.par)}
+    <div class="center">${trialBest(p.trials?.[trial.id])}</div>
+    ${btn('trial-start:'+trial.id,icon('play',16)+' 무료 도전','primary wide')}
+    <p class="center">성장 효과와 시간등 없이 시작해요.<br>메달이 한 등급 오를 때마다 보석 1개를 받아요.</p></div>`,'challenge')
+}
+
+export function trialResult(g:Game,p:Profile,prize:{coins:number;gems:number}) {
+  const t=trialOf(g)!,won=g.phase==='won'
+  return `<div class="center result">
+    <small>${t.name} · 웨이브 ${g.wave}/${t.waves.length}</small>
+    ${won?medal(g.stars,84):art('puff',84)}
+    <h1>${won?medalNames[g.stars]+' 획득':'등불이 꺼졌어요'}</h1>
+    ${won?`<div class="row center">${money('coin','+'+prize.coins)}
+      ${prize.gems?'최고 등급 갱신 '+money('gem','+'+prize.gems):''}</div>`:''}
+    <p>생명 ${g.life}/${g.maxLife} · 쓴 불씨 ${g.spent}/${t.par} · 처치 ${g.kills}</p>
+    ${trialBest(p.trials?.[t.id])}
+    ${!won?`<p class="tip">${t.tip}</p>`:g.stars<3?medalGuide(t.par):''}
+    ${btn('retry',icon('retry')+' 무료 재도전','primary wide')}
+    <div class="row">${btn('home',icon('map')+' 지도','secondary')+btn('trials:'+g.stage,'시련 선택','secondary')}</div>
   </div>`
 }

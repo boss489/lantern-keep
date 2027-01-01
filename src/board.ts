@@ -1,5 +1,6 @@
 import { drawEnemy, drawKeep, drawTower } from './art'
-import { ENEMIES, range, STAGES, TOWERS } from './engine'
+import { trialOf } from './trials'
+import { ENEMIES, range, waveIndex, STAGES, TOWERS } from './engine'
 import { disk, glow, ground, type Ctx } from './landscape'
 import type { Effect, Game, Point, Skin, TowerKind } from './model'
 
@@ -76,6 +77,8 @@ function pedestal(c:Ctx,pt:Point,selected:boolean,hint:boolean,t:number,empty:bo
   c.restore()
 }
 
+const bolt = new Path2D('M-1 -10 L-8 2 H-2 L-4 11 L7 -3 H1 L5 -10 Z')
+
 export class Board {
   c:Ctx
   background:HTMLCanvasElement
@@ -107,6 +110,14 @@ export class Board {
       ring(c,pt.x,pt.y,r,color[k]);c.restore()
     }
     for(const [i,point] of s.pads.entries())pedestal(c,point,selected===i,guide&&i===1,t,!g.towers.some(tw=>tw.pad===i))
+    const trial=trialOf(g)
+    for(const i of trial?.charged?.[waveIndex(g)]??[]) {
+      const {x,y}=s.pads[i]
+      ring(c,x,y,21+Math.sin(t*4),'#fff487',2.5)
+      c.save();c.translate(x+15,y-16)
+      c.strokeStyle='#44255c';c.lineWidth=4;c.stroke(bolt)
+      c.fillStyle='#fff987';c.fill(bolt);c.restore()
+    }
     drawKeep(c,castle.x,castle.y-6,68,t,skin)
     for (const tw of g.towers) {
       const {x,y}=s.pads[tw.pad]
@@ -124,6 +135,7 @@ export class Board {
     for (const m of [...g.enemies].sort((a,b)=>a.y-b.y)) {
       const {x,y}=m, size=ENEMIES[m.kind].boss?53:29
       if(m.slow>0) {
+        if(trial?.needsFrost)ring(c,x,y-3,size*.63,'#9affff')
         disk(c,x,y+6,size*.53,'#90ecffb0',7)
         label(c,x+12,y-10,'❄','#baf7ff')
       }

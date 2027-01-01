@@ -4,6 +4,7 @@ import { Board } from './board'
 import { world } from './landscape'
 import * as engine from './engine'
 import { ARENAS, arenaFor, nextLeg, stageFor, takesGift } from './relay'
+import { trialOf } from './trials'
 import * as db from './profile'
 import * as ui from './ui'
 import * as panels from './panels'
@@ -103,14 +104,17 @@ function refresh(g:Game) {
       node('command').dataset.last=controls.buttons
       ui.illustrate(node('command'))
     }
-    for(const k of ui.towerKeys) {
+    const trial=trialOf(g)
+    if(trial)node('trial-meter').innerHTML=ui.trialMeter(g,pad,kind,selling)
+    for(const k of trial?.towers??ui.towerKeys) {
       const button=app.querySelector<HTMLElement>('[data-do="tower:'+k+'"]')!
       button.classList.toggle('chosen',(selected?.kind||kind)===k)
       button.classList.toggle('expensive',engine.TOWERS[k].cost>g.gold)
     }
     stage.pads.forEach((_,i)=>{
       const t=g.towers.find(t=>t.pad===i)
-      app.querySelector('[data-do="pad:'+i+'"]')!.setAttribute('aria-label',(i+1)+'번 자리 '+(t?engine.TOWERS[t.kind].name+' '+t.level+'단계':'비어 있음'))
+      const charged=trial?.charged?.[current-1].includes(i)?' 번개 표식':''
+      app.querySelector('[data-do="pad:'+i+'"]')!.setAttribute('aria-label',(i+1)+'번 자리 '+(t?engine.TOWERS[t.kind].name+' '+t.level+'단계':'비어 있음')+charged)
     })
   }
   if(boss&&node('boss'))node('boss').textContent=engine.ENEMIES[boss.kind].name+'  '+boss.hp+' / '+boss.maxHp+(boss.barrier?' · 방패 '+boss.barrier:'')
@@ -126,7 +130,8 @@ function finish(g:Game) {
   save()
   if(stale)return
   cue(g.stars?'bell':'wave',.36,g.stars?1.18:.68,45,'signal')
-  dialog('result',g.mode==='relay'?panels.relayResult(g,p,prize.coins):ui.result(g,prize))
+  dialog('result',g.mode==='trial'?panels.trialResult(g,p,prize):
+    g.mode==='relay'?panels.relayResult(g,p,prize.coins):ui.result(g,prize))
 }
 function launch(g:Game,resume=false){
   if(stale)return
@@ -145,7 +150,7 @@ function launch(g:Game,resume=false){
   if(g.phase==='choice')dialog('perks',ui.perks(g))
   else if(resume)dialog('pause',panels.pauseView(g))
   else if(trainingHint(g))dialog('intro',panels.intro(p.skin))
-  else if(g.mode!=='relay')notify(stageFor(g).tip)
+  else if(g.mode!=='relay'&&g.mode!=='trial')notify(stageFor(g).tip)
 }
 function start(n:number,mode:Mode='campaign',gift?:string) {
   if(mode==='campaign'&&n>db.unlocked(p))return
@@ -153,7 +158,7 @@ function start(n:number,mode:Mode='campaign',gift?:string) {
   // IDs are local settlement keys. Mobile LAN previews may lack randomUUID.
   const id=crypto.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)
   const fresh=engine.createGame(n,mode,p.training,id,day,ui.seedFor(mode,day,n),gift)
-  if(p.stars[3])fresh.light={used:false,left:0}
+  if(mode!=='trial'&&p.stars[3])fresh.light={used:false,left:0}
   launch(fresh)
 }
 function react(g:Game) {
@@ -239,6 +244,10 @@ function handle(action:string,arg:string) {
     case 'play': start(stage);return
     case 'daily': start(ui.dailyMap(db.today()),'daily');return
     case 'free': start(n,'free');return
+    case 'trials':
+      if(g)map()
+      dialog('trials',panels.trials(p,arg?n:undefined));return
+    case 'trial-start':start(n,'trial');return
     case 'relay':
       if(g)map() // Leave a settled result before returning to the challenge list.
       dialog('relay',panels.relay(p,arg?n:nextLeg(p.relay)));return

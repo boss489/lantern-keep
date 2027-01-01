@@ -1,6 +1,7 @@
 import { drawEnemy, drawKeep, drawTower } from './art'
 import { STAGES, TOWERS, ENEMIES, PERKS, damage, interval, range, upgradeCost, refund, waveIndex } from './engine'
-import { icon, stars, type Icon } from './icons'
+import { trialOf, medalRank, medalNames } from './trials'
+import { icon, medal, stars, type Icon } from './icons'
 import { markers } from './landscape'
 import { missions, unlocked, type Profile } from './profile'
 import type { EnemyKind, Game, TowerKind, Skin, Tower, Mode } from './model'
@@ -9,7 +10,7 @@ import { color } from './board'
 import lantern from '../lantern.svg'
 
 export const chapters=['반딧숲','유리 해안','그믐 산맥']
-export const modeName={campaign:'캠페인',daily:'일일 도전',free:'자유 도전',relay:'보스 연전'}
+export const modeName={campaign:'캠페인',daily:'일일 도전',free:'자유 도전',relay:'보스 연전',trial:'마법탑 시련'}
 export const towerKeys=Object.keys(TOWERS) as TowerKind[]
 export const stageNo=(i:number)=>Math.ceil(i/4)+'-'+((i-1)%4+1)
 export const btn=(action:string,label:string,cls='',disabled=false,aria='')=>
@@ -67,7 +68,7 @@ export function home(p:Profile,selection:number) {
 export const battleLabel=(g:Game)=>modeName[g.mode]+' · '+(g.mode==='relay'?g.stage/4+'/3':stageNo(g.stage))
 
 export function battle(g:Game,p:Profile) {
-  const stage=stageFor(g)
+  const stage=stageFor(g),trial=trialOf(g)
   return `<main class="battle">
     <header class="battlehead">
       <div class="row controls">
@@ -92,15 +93,30 @@ export function battle(g:Game,p:Profile) {
     <section class="deck">
       <div id="details"></div>
       <div class="towers">
-        ${towerKeys.map(k=>{
+        ${(trial?.towers??towerKeys).map(k=>{
           const info=TOWERS[k],locked=k==='bell'&&!p.stars[0]
           return btn('tower:'+k,`<span style="color:${color[k]}">${info.role}</span>${art(k,46,p.skin)}<b>${info.name}</b>
             ${locked?icon('lock',16):money('flame',info.cost)}`,locked?'unavailable':'',false,info.name+' '+info.role)
         }).join('')}
+        ${trial?btn('intel','<span id="trial-meter"></span>','trial-card'):''}
       </div>
       <div id="command"></div>
     </section>
   </main>`
+}
+
+export function trialMeter(g:Game,pad:number,kind:TowerKind|null,selling:boolean) {
+  const trial=trialOf(g)!,rank=medalRank(g)
+  const tower=g.towers.find(t=>t.pad===pad)
+  const price=tower&&!trial.noUpgrade&&tower.level<3?upgradeCost(tower):
+    kind&&trial.limit!==g.towers.length?TOWERS[kind].cost:0
+  const projected=g.spent!+price
+  const warn=!selling&&rank===3&&projected>trial.par&&price<=g.gold
+  const label=warn?(tower?'강화':'건설')+' 시 은메달':'승리 시 '+medalNames[rank]
+  return `<strong>${trial.rule}</strong>
+    <span>${medal(warn?2:rank)}${label}</span>
+    <i><i style="width:${Math.min(100,100*g.spent!/trial.par)}%"></i></i>
+    <small class="${warn?'warning':''}">${warn?'지출 예상 '+projected:'쓴 불씨 '+g.spent} / ${trial.par}</small>`
 }
 
 export function stats(g:Game,tw:Tower){
@@ -110,6 +126,7 @@ export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,sell
   const tower=g.towers.find(t=>t.pad===pad)
   const info=kind&&TOWERS[kind],stage=stageFor(g)
   const arena=g.mode==='relay'?arenaFor(g.stage):undefined
+  const trial=trialOf(g),full=trial?.limit===g.towers.length
   const ready=g.phase==='ready'
   const wave=stage.waves[waveIndex(g)]
   const lineup=[...new Set(wave)]
@@ -127,11 +144,11 @@ export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,sell
     buttons=close('deselect')+(selling?
       btn('sell','판매 확정 '+money('flame','+'+refund(tower)),'danger')+btn('cancel-sell','취소','secondary'):
       btn('ask-sell','판매 '+money('flame',refund(tower)),'secondary')+
-      btn('upgrade',tower.level===3?'최고 등급':'강화 '+money('flame',cost),'primary',tower.level===3||cost>g.gold))
+      btn('upgrade',trial?.noUpgrade?'강화 금지':tower.level===3?'최고 등급':'강화 '+money('flame',cost),'primary',trial?.noUpgrade||tower.level===3||cost>g.gold))
   } else if(info&&kind) {
     const sample={kind,level:1,pad,cd:0,shots:0,spent:info.cost}
     detail=`<b style="color:${color[kind]}">${info.role}</b><span>${pad===-1?'지도에서 + 자리를 누르세요':stats(g,sample)}</span>`
-    buttons=close('deselect')+btn('intel',icon('book')+' 탑 정보','secondary')+btn('build',pad<0?'자리 선택':info.cost>g.gold?'불씨 부족':'건설 '+money('flame',info.cost),'primary',pad<0||g.gold<info.cost)
+    buttons=close('deselect')+btn('intel',icon('book')+' 탑 정보','secondary')+btn('build',full?'탑 수 제한':pad<0?'자리 선택':info.cost>g.gold?'불씨 부족':'건설 '+money('flame',info.cost),'primary',full||pad<0||g.gold<info.cost)
   } else if (pad!==-1){
     detail='<b>자리에 놓을 탑을 골라 주세요.</b>'
     buttons=close('deselect')+btn('intel',icon('book')+' 탑 정보','secondary')+start
@@ -139,6 +156,10 @@ export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,sell
     const boss=g.enemies.find(e=>ENEMIES[e.kind].boss)
     detail=guide?'<b>빛나는 + 자리를 누르고 별빛탑을 골라 보세요.</b>':
       ready&&g.stage===1&&g.towers.length===1&&g.wave===0?'<b>탑을 더 세우거나 웨이브를 시작하세요.</b>':
+      trial?.charged?`<b>번개 표식 · ${['윗길','교차로','아랫길'][waveIndex(g)]}의 탑이 더 강해요.</b>`:
+      trial?.needsFrost?'<b>서리로 늦춘 적만 별빛탑이 노려요.</b>':
+      trial?.noUpgrade?'<b>새싹이가 갈라질 때 꽃불로 잡으세요.</b>':
+      trial?.limit?`<b>별빛탑 ${g.towers.length}/${trial.limit}기 · ${full?'탑을 눌러 강화하세요.':'두 길이 만나는 곳을 노리세요.'}</b>`:
       ready&&arena?`<b>${arena.rule} · ${g.wave?'보스 출현':g.perks.length?PERKS[g.perks[0]].name:'선발대'} · ${ENEMIES[arena.boss].name}</b>`:
       ready?`<span>${g.towers.length?'탑을 누르면 강화하거나 팔 수 있어요.':'+ 자리를 눌러 마법탑을 세우세요.'}</span>`:
       boss?`<b id="boss">${ENEMIES[boss.kind].name}</b>${arena?'<span id="countdown"></span>':''}`:
