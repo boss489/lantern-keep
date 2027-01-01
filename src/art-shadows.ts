@@ -68,6 +68,21 @@ function shell(b:Brush,t:number) {
   face(b,72,.93,t,'#ffb247',true)
 }
 
+function guard(b:Brush,t:number) {
+  feet(b,t*.65,'#328eba')
+  b.oval(50,57,40,34,'#235596',ink,5)
+  b.pair(() => {
+    b.shape('M29 53Q10 51 4 32L8 68L22 81L34 73Z','#49e1e7',ink,4)
+    b.line('M10 50L14 65L21 70',pearl,3)
+  })
+  face(b,66,1,t,'#7bfffc',true)
+  b.shape('M9 51Q13 12 50 12Q87 12 91 51L66 47L50 55L34 47Z',
+    b.gradient(15,54,'#acfbff','#188ace','#34367e'),ink,5)
+  b.shape('M50 3L71 12Q72 38 50 48Q28 38 29 12Z',gold,ink,4)
+  b.shape('M50 11L64 17Q64 32 50 40Q36 32 36 17Z','#16497c','')
+  b.sparkle(50,24,11+Math.sin(t*4))
+}
+
 function moth(b:Brush,t:number) {
   b.pair(() => {
     b.line('M46 39Q42 17 29 15',ink,5)
@@ -216,12 +231,12 @@ function eclipse(b:Brush,t:number) {
   b.sparkle(50,32,6+2*Math.sin(4*t))
 }
 
-const family = { puff, dash, shell, moth, bud, sage, wisp, crown, tide, eclipse }
+const family = { puff, dash, shell, guard, moth, bud, sage, wisp, crown, tide, eclipse }
 
 export function drawEnemy(c: CanvasRenderingContext2D, kind:EnemyKind,x:number,y:number,size:number,t:number) {
   const b = new Brush(c,x,y,size)
   const flier = kind === 'moth' || kind === 'wisp'
-  const heavy = kind === 'shell' || kind === 'crown' || kind === 'tide' || kind === 'eclipse'
+  const heavy = kind === 'guard' || kind === 'shell' || kind === 'crown' || kind === 'tide' || kind === 'eclipse'
   b.shadow(flier ? 22 : 37,92)
   const stride = t * (flier ? 4 : heavy ? 5 : kind === 'dash' ? 16 : 11)
   c.translate(0,Math.sin(stride)*(flier ? 5 : heavy ? 1.5 : 3))

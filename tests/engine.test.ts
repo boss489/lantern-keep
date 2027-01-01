@@ -16,7 +16,7 @@ test('세 장에 서로 다른 12개 지도, 성까지 이어지는 길과 탑 �
   assert.equal(new Set(STAGES.map(s => JSON.stringify(s.paths))).size, 12)
   assert.equal(new Set(STAGES.map(s => JSON.stringify(s.waves))).size, 12)
   assert.equal(new Set(STAGES.map(s => s.name)).size, 12)
-  assert.deepEqual(new Set(STAGES.flatMap(s => s.waves.flat())), new Set(Object.keys(ENEMIES)))
+  assert.deepEqual(new Set(STAGES.flatMap(s => s.waves.flat())), new Set(Object.keys(ENEMIES).filter(k => k !== 'guard')))
   assert.ok(STAGES.some(s => s.paths.length === 3))
   for (const [i, s] of STAGES.entries()) {
     assert.equal(s.id, i + 1)

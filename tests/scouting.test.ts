@@ -86,14 +86,32 @@ test('같은 웨이브라도 폭풍 선택에 맞춰 편성·방패·상성이 �
   assert.equal(towerCue('frost',scout(storm)),'질주 차단')
 })
 
-test('그림자 10종의 첫 등장과 연결된 탑이 실제 도감과 일치',()=>{
+test('그림자 11종의 첫 등장과 연결된 탑이 실제 도감과 일치',()=>{
   for(const k of Object.keys(ENEMIES) as EnemyKind[]){
-    const {stage,wave}=firstEncounter(k)
+    assert.ok(TOWERS[threats[k].tower])
+    const {stage,wave,trial}=firstEncounter(k)
+    if(k==='guard'){
+      assert.deepEqual(firstEncounter(k),{stage:8,wave:1,trial:'물결 호위대'})
+      assert.ok(TRIALS.find(t=>t.name===trial)!.waves[wave-1].includes(k))
+      continue
+    }
     assert.ok(STAGES[stage-1].waves[wave-1].includes(k))
     assert.ok(!STAGES.slice(0,stage-1).flatMap(s=>s.waves.flat()).includes(k))
     assert.ok(!STAGES[stage-1].waves.slice(0,wave-1).flat().includes(k))
-    assert.ok(TOWERS[threats[k].tower])
   }
   assert.deepEqual(firstEncounter('eclipse'),{stage:12,wave:6})
   assert.deepEqual(firstEncounter('moth'),{stage:3,wave:3})
+})
+
+test('물결 호위대는 방패 없이 출발하고 호위 경로와 두 가지 대응법을 알린다',()=>{
+  const g=game(8,'trial')
+  for(const [wave,counts] of [[0,2],[3,0],[4,4]].entries()){
+    g.wave=wave
+    const report=scout(g)
+    assert.deepEqual(report.lanes.map(l=>l.filter(k=>k==='guard').length),counts)
+    assert.equal(report.lead,'guard')
+    assert.equal(report.shield,0)
+    assert.equal(towerCue('volt',report),'방패 ×3')
+    assert.equal(towerCue('frost',report),'방패 차단')
+  }
 })

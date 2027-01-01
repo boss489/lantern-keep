@@ -1,3 +1,4 @@
+import { GUARD_DELAY } from './balance'
 import { parseWave, STAGES } from './maps'
 import type { Game, Stage, TowerKind } from './model'
 
@@ -10,6 +11,7 @@ interface Trial extends Stage {
   noUpgrade?: boolean
   charged?: number[][]
   needsFrost?: boolean
+  escort?: boolean
   group: number
   gap: number
   health: number
@@ -47,6 +49,12 @@ export const TRIALS: Trial[] = [
     rule: '광선탑은 1기만', group: 2, gap: .48, health: 1.4,
     tip: '길 양쪽에 광선탑과 별빛탑을 세우세요. 광선이 길을 비스듬히 가로지르면 적이 여러 번 맞아요.',
     waves: ['pppp ppdd pppp ddpp', 'bbpp ddbb ppdd bbpp ddbb ppdd', 'sspp ddss bbpp ddss ssbb ddpp ssdd ssbb'].map(parseWave),
+  },
+  {
+    ...STAGES[7], name: '물결 호위대', towers: ['frost', 'volt'], gold: 265, par: 445,
+    escort: true, rule: `${GUARD_DELAY}초 뒤 방패`, group: 2, gap: .62, health: 1.5,
+    tip: '길 입구에 서리탑을 세워 파수꾼의 숫자가 사라지기 전에 맞히세요. 이미 생긴 방패는 번개로 깨세요.',
+    waves: ['gppp pppm gppp pppm', 'gppm ppmp ppgp pmpp mpgp pmpp', 'gppm pgmp gppm pgmp gppm pgmp gppm pgmp'].map(parseWave),
   },
 ]
 export const trialFor = (stage: number) => TRIALS.find(t => t.id === stage)

@@ -300,7 +300,7 @@ function handle(action:string,arg:string) {
       }else start(HARBOR.id,'expedition')
       return
     case 'trials':
-      if(modal==='book')challengeBack='book:'+trialFor(n)!.towers[0]
+      if(modal==='book')challengeBack=trialFor(n)!.escort?'enemies:guard':'book:'+trialFor(n)!.towers[0]
       if(g)map()
       dialog('trials',panels.trials(p,arg?n:undefined,challengeBack));return
     case 'trial-start':start(n,'trial');return

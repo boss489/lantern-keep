@@ -3,7 +3,7 @@ import { enter } from './entry'
 import assert from 'node:assert/strict'
 import { chromium, type Browser } from 'playwright'
 import { SAVE_KEY, type Profile } from '../src/profile'
-import { trialFor } from '../src/trials'
+import { TRIALS, trialFor } from '../src/trials'
 import { emptyTraining, trialPlans } from './strategies'
 
 const base = process.env.BASE_URL ?? 'http://127.0.0.1:5223/'
@@ -38,7 +38,9 @@ async function play(browser:Browser, index:number) {
     await enter(page,base)
     assert.ok(await page.evaluate(k=>navigator.maxTouchPoints>0&&!localStorage.getItem(k),SAVE_KEY))
     await tap('challenge'); await capture('entry'); await tap('trials')
-    for(const [i,plan] of trialPlans[index].entries()) {
+    const plans=trialPlans[index].filter(p=>!process.env.TRIAL_STAGE||p.stage===Number(process.env.TRIAL_STAGE))
+    assert.ok(plans.length)
+    for(const [i,plan] of plans.entries()) {
       const t=trialFor(plan.stage)!
       await tap('trials:'+t.id)
       const start='trial-start:'+t.id
@@ -53,20 +55,30 @@ async function play(browser:Browser, index:number) {
       assert.deepEqual(await page.locator('[data-do^="tower:"]').evaluateAll(els=>els.map(el=>el.getAttribute('data-do'))),
         t.towers.map(k=>'tower:'+k))
       await tap('intel')
+      if(t.escort){
+        assert.match(await page.locator('.route').nth(1).innerText(),/파수꾼 2마리/)
+        await capture('escort-routes')
+      }
       assert.ok((await page.locator('.sheet').innerText()).includes(t.tip))
       await tap('close')
       if(!i&&!index){
-        await fast();await tap('wave');await button('retry').waitFor()
+        if(t.escort){
+          // One frost tower downstream lets both guards cast before it can fire.
+          await tap('pad:6');await tap('tower:frost');await tap('build')
+        }
+        await fast();await tap('wave')
+        if(t.escort){await page.waitForTimeout(1530);await capture('escort-cast')}
+        await button('retry').waitFor()
         await capture('loss')
         const loss=await read()
-        assert.deepEqual([loss.stats.losses,loss.coins,loss.trials],[1,0,undefined])
+        assert.deepEqual([loss.stats.losses,loss.coins,loss.gems,loss.trials],[1,0,0,undefined])
         await tap('retry')
         const retry=(await read()).game!
         assert.notEqual(retry.id,initial.id)
         assert.deepEqual({...retry,id:initial.id},initial)
         log('loss and free retry restored starting budget and cleared the field')
       }
-      await fast()
+      if(!t.escort)await fast()
       for(const [w,orders] of plan.waves.entries()) {
         assert.equal(await page.locator('#wave').innerText(),'웨이브 '+(w+1)+'/3')
         if(t.charged) {
@@ -110,15 +122,32 @@ async function play(browser:Browser, index:number) {
           assert.ok(await button('upgrade').isDisabled())
           await capture('no-upgrade');await tap('deselect')
         }
+        if(t.escort&&w){
+          await tap('intel')
+          const warnings=await page.locator('.route').allInnerTexts()
+          assert.deepEqual(warnings.map(line=>line.includes('파수꾼')),[true,w===2])
+          await capture('escort-routes-'+w);await tap('close')
+        }
         await tap('wave')
+        if(t.escort&&!w){
+          await page.waitForTimeout(index?1250:450)
+          await capture(index?'escort-warning':'escort-block')
+          await fast()
+        }
         if(w===1){
           await page.waitForTimeout(1500)
           await capture('battle-'+t.id)
-          if(t.id===5||t.id===6){
+          if(t.id===5||t.id===6||t.escort){
             await tap('pause');await reload('restart')
             await capture('resume-'+t.id)
             if(index){
               const snapshot=await read()
+              if(t.escort){
+                const guards=snapshot.game!.enemies.filter(e=>e.kind==='guard'&&e.ability>0)
+                const wards=snapshot.game!.enemies.filter(e=>e.barrier>0)
+                assert.ok(guards.length&&wards.length)
+                log('backup at '+snapshot.game!.time.toFixed(2)+'s, '+guards.length+' charging, '+wards.length+' shielded')
+              }
               await tap('settings')
               const file=page.waitForEvent('download')
               await tap('export')
@@ -128,7 +157,7 @@ async function play(browser:Browser, index:number) {
               await page.locator('#file').setInputFiles(await backup.path())
               await tap('import-ok');await button('restart').waitFor()
               assert.deepEqual({...await read(),revision:0},{...snapshot,revision:0})
-              log(t.name+' mid-wave backup imported with previous medals')
+              log(t.name+' mid-wave backup imported with '+Object.keys(snapshot.trials??{}).length+' previous medals')
             }
             await tap('close');await fast()
           }
@@ -152,11 +181,15 @@ async function play(browser:Browser, index:number) {
       assert.deepEqual([p.stars,p.training,p.receipts,p.claimed,p.adDay,p.dailyDay,p.relay],
         [Array(12).fill(0),emptyTraining,[],[],'','',undefined])
       log(t.name+' '+JSON.stringify(r)+' coins='+p.coins+' gems='+p.gems+' kills='+p.stats.kills)
-      if(i+1<trialPlans[index].length) await tap('trials:'+t.id)
+      if(t.escort){
+        assert.ok(p.seen.includes('guard'))
+        assert.equal(r.bestSpent,index?445:420)
+      }
+      if(i+1<plans.length) await tap('trials:'+t.id)
     }
     await reload('play');await tap('challenge')
-    assert.match(await button('trials').innerText(),/5\/5/)
-    await tap('trials');await capture('records')
+    assert.ok((await button('trials').innerText()).includes(plans.length+'/'+TRIALS.length))
+    await tap('trials');await tap('trials:'+plans.at(-1)!.stage);await capture('records')
     if(index) {
       await page.setViewportSize({width:568,height:320})
       await tap('trials:9');await capture('landscape')
@@ -166,10 +199,10 @@ async function play(browser:Browser, index:number) {
       assert.equal((await read()).game!.spent,0)
       await tap('pause');await tap('leave');await tap('home')
       await reload('play')
-      assert.equal((await read()).gems,15)
+      assert.equal((await read()).gems,plans.length*3)
     }
     assert.deepEqual(errors,[])
-    log('PASS native 3×, 15 waves, '+taps+' taps, 0 errors')
+    log('PASS native speed controls, '+plans.length*3+' waves, '+taps+' taps, 0 errors')
   } catch(error) {
     log('FAIL '+taps+' taps '+JSON.stringify(errors)+' '+await page.locator('body').innerText())
     await capture('failure').catch(()=>{})

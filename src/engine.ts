@@ -1,7 +1,7 @@
 import { CREW, HARBOR, START, STORM_HEALTH, WATCHES, expeditionChoices, formation, lit, supplies, validBeacon, validExpedition } from './expedition'
 import { trialFor, trialOf, medalRank } from './trials'
 import type { Effect, Enemy, EnemyKind, Game, Mode, Point, Tower, TowerKind, Training } from './model'
-import { ENEMIES, PERKS, TOWERS } from './balance'
+import { ENEMIES, GUARD_DELAY, GUARD_RADIUS, PERKS, TOWERS } from './balance'
 import { STAGES } from './maps'
 import { arenaFor, GIFTS, stageFor, takesGift } from './relay'
 export { ENEMIES, PERKS, STAGES, TOWERS }
@@ -165,7 +165,7 @@ function summon(g: Game, kind: EnemyKind, path: number, distance = 0, scale = 1)
   const maxHp = Math.round(spec.hp * threat * scale * (trialOf(g)?.health ?? 1))
   const e: Enemy = {
     x: 0, y: 0, distance: Math.max(0, distance), id: g.nextId++, kind, path, maxHp, hp: maxHp, slow: 0,
-    elapsed: 0, ability: kind === 'tide' ? 0 : 2, barrier: 0,
+    elapsed: 0, ability: kind === 'guard' ? GUARD_DELAY : kind === 'tide' ? 0 : 2, barrier: 0,
   }
   e.barrier = Math.ceil(maxHp * arrivalShield(g, g.wave, kind))
   locate(g, e)
@@ -208,7 +208,7 @@ function move(g: Game, e: Enemy) {
   const { total } = routes[g.stage - 1][e.path]
   e.elapsed += TICK
   e.slow = Math.max(0, e.slow - TICK)
-  e.ability = Math.max(0, e.ability - TICK)
+  if (e.kind !== 'guard') e.ability = Math.max(0, e.ability - TICK)
   let speed = spec.speed
   if (g.beacon && !e.slow && formation(g, g.wave - 1).rush) speed *= 1.5
   if (g.mode === 'daily') speed *= 1.15
@@ -226,12 +226,35 @@ function move(g: Game, e: Enemy) {
   locate(g, e)
   if (e.ability === 0 && (spec.boss || e.kind === 'sage')) skill(g, e)
 }
+
+// Resolve after movement so the radius uses the same tick for the whole group.
+// Zero means spent, whether interrupted by frost or discharged normally.
+function escort(g: Game) {
+  for (const guard of g.enemies) {
+    if (guard.kind !== 'guard' || !guard.ability || guard.hp <= 0) continue
+    guard.ability = Math.max(0, guard.ability - TICK)
+    if (guard.ability) continue
+    for (const ally of g.enemies) {
+      if (ally.path === guard.path && ally.hp > 0 && separation(guard, ally) <= GUARD_RADIUS) {
+        ally.barrier = ally.maxHp
+      }
+    }
+    effect(g, 'ward', guard, { radius: GUARD_RADIUS, text: '방패', duration: 1.2 })
+  }
+}
+
 function split(g: Game, path: number, distance: number) {
   summon(g, 'puff', path, distance, 0.4)
   summon(g, 'puff', path, distance - 21, 0.4)
 }
 function hit(g: Game, t: Tower, e: Enemy, base: number) {
-  if (t.kind === 'frost') e.slow = 1.6
+  if (t.kind === 'frost') {
+    e.slow = 1.6
+    if (e.kind === 'guard' && e.ability > 0) {
+      e.ability = 0
+      effect(g, 'frost', e, { text: '차단', radius: 22, duration: 1.2 })
+    }
+  }
   if (e.kind === 'shell' && t.kind !== 'star') base *= 0.7
   if (e.kind === 'moth') base *= t.kind === 'volt' ? 1.5 : t.kind === 'bloom' ? 0.5 : 1
   if (e.kind === 'puff' && t.kind === 'bloom') base *= 1.2
@@ -370,6 +393,7 @@ function tick(g: Game) {
     }
   }
   if (!g.light?.left) for (const e of g.enemies.slice()) move(g, e)
+  if (trialOf(g)?.escort) escort(g)
   if (g.life > 0) for (const tower of g.towers) fire(g, tower)
   g.enemies = g.enemies.filter(e => e.hp > 0)
   if (g.light?.left) {
@@ -416,7 +440,7 @@ const point = (v: Point) => v && bounded(v.x, 361) && bounded(v.y, 451)
 const has = (table: object, key: string) => typeof key === 'string' && Object.hasOwn(table, key)
 const distinct = (items: string[], table: object) =>
   Array.isArray(items) && new Set(items).size === items.length && items.every(x => has(table, x))
-const effectKinds = [...Object.keys(TOWERS), 'hit', 'death', 'heal', 'leak', 'boss', 'spawn']
+const effectKinds = [...Object.keys(TOWERS), 'hit', 'death', 'heal', 'leak', 'boss', 'spawn', 'ward']
 
 /** Validate saved runs before handing positions or timers to the game loop. */
 export function validGame(value: unknown): value is Game {
@@ -450,6 +474,7 @@ export function validGame(value: unknown): value is Game {
     (g.phase === 'won' && (!g.spent || !g.time || g.stars !== medalRank(g) || g.enemies?.length ||
       g.spawned !== stage.waves.at(-1)!.length)))) return false
   if (!trial && g.built.includes('prism')) return false
+  if (!trial?.escort && g.seen.includes('guard')) return false
   if (g.light !== undefined) {
     const lamp = g.light
     if (!lamp || typeof lamp.used !== 'boolean' || !bounded(lamp.left, 2) ||
@@ -474,10 +499,12 @@ export function validGame(value: unknown): value is Game {
     !g.enemies.every(e => point(e) && integer(e.id, g.nextId - 1) && e.id > 0 && g.seen.includes(e.kind) &&
       integer(e.path, stage.paths.length - 1) && bounded(e.distance, routes[g.stage - 1][e.path].total) &&
       integer(e.maxHp, 10000) && integer(e.hp, e.maxHp) && e.hp > 0 && bounded(e.slow, 2) &&
-      bounded(e.elapsed, 200) && bounded(e.ability, 5) && integer(e.barrier, 1000)) ||
+      bounded(e.elapsed, 200) && bounded(e.ability, 5) && integer(e.barrier, 1000) &&
+      (!trial?.escort || e.barrier <= e.maxHp) &&
+      (e.kind !== 'guard' || !e.ability || (!e.slow && Math.abs(e.elapsed + e.ability - GUARD_DELAY) < 1e-8))) ||
     new Set(g.enemies.map(e => e.id)).size !== g.enemies.length) return false
   return Array.isArray(g.effects) && g.effects.length <= 1000 && g.effects.every(f =>
-    point(f) && (f.kind !== 'prism' || g.built.includes('prism')) && effectKinds.includes(f.kind) && (f.from === undefined || point(f.from)) &&
+    point(f) && (f.kind !== 'ward' || trial?.escort) && (f.kind !== 'prism' || g.built.includes('prism')) && effectKinds.includes(f.kind) && (f.from === undefined || point(f.from)) &&
     (f.radius === undefined || bounded(f.radius, 250)) && (f.text === undefined ||
       (typeof f.text === 'string' && f.text.length <= 30)) && bounded(f.age, f.duration) &&
       bounded(f.duration, 2) && f.duration > 0)

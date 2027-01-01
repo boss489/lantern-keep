@@ -151,3 +151,84 @@ test('버전 1 복원과 시련 규칙·기록 검증', () => {
     assert.equal(store.import(p,store.export({...p,trials})),null)
   }
 })
+
+test('파수꾼은 4초에 한 번만 같은 길의 90칸 안 동료와 자신을 보호한다', () => {
+  const g = fresh(8)
+  startWave(g)
+  step(g, 3.98)
+  assert.ok(g.enemies.every(e => !e.barrier))
+  const guard = g.enemies[0]
+  assert.ok(guard.kind === 'guard' && guard.ability > 0)
+  const restored = JSON.parse(JSON.stringify(g))
+  assert.ok(validGame(restored))
+  step(restored, .02)
+  step(g, .02)
+  assert.deepEqual(restored, g)
+  assert.equal(guard.ability, 0)
+  // Enemy 2 is on the other road at the crossing. Enemy 7 has just entered range.
+  assert.ok(Math.abs(g.enemies[1].x - guard.x) < 32 && g.enemies[1].y === guard.y)
+  assert.deepEqual(g.enemies.filter(e => e.barrier).map(e => e.id), [1,3,5,7])
+  assert.ok(g.enemies.every(e => !e.barrier || e.barrier === e.maxHp))
+  assert.ok(validGame(g))
+  g.enemies = [guard] // Isolate the first strike from chain damage.
+  assert.ok(build(g, 3, 'volt'))
+  step(g, .02)
+  assert.equal(guard.barrier, guard.maxHp - 23 * 3)
+  assert.equal(guard.hp, guard.maxHp)
+  step(g, .4)
+  assert.equal(guard.barrier, guard.maxHp - 23 * 3)
+})
+
+test('서리로 끊은 방패는 둔화가 풀리고 저장을 복원해도 다시 생기지 않는다', () => {
+  const g = fresh(8)
+  assert.ok(build(g, 1, 'frost'))
+  startWave(g)
+  step(g, .4)
+  const first = g.enemies[0]
+  assert.ok(first.kind === 'guard' && first.slow > 0 && first.ability === 0)
+  assert.equal(g.effects.filter(f => f.text === '차단').length, 1)
+  assert.ok(sell(g, 1))
+  const store = memory(), p = store.load()
+  p.game = g
+  assert.ok(store.save(p))
+  const resumed = store.load().game!
+  step(resumed, 4)
+  assert.equal(resumed.enemies[0].slow, 0)
+  assert.ok(resumed.enemies.every(e => !e.barrier))
+  assert.ok(resumed.enemies.some(e => e.kind === 'guard' && e.ability > 0))
+  step(resumed, 2.1)
+  assert.equal(resumed.effects.filter(f => f.kind === 'ward').length, 1)
+  assert.ok(validGame(resumed))
+})
+
+test('파수꾼은 물결 호위대에서만 등장하고 잘못된 발동 시각과 방패는 복원하지 않는다', () => {
+  for (const g of [fresh(6), createGame(8,'campaign',emptyTraining,'old','2027-01-02',0)]) {
+    assert.ok(!validGame({...g, seen:['guard']}))
+  }
+  const g = fresh(8)
+  startWave(g)
+  step(g, 2)
+  assert.ok(validGame(g))
+  const guard = g.enemies[0]
+  guard.ability = 4
+  assert.ok(!validGame(g))
+  guard.ability = 0
+  guard.barrier = guard.maxHp + 1
+  assert.ok(!validGame(g))
+})
+
+test('마지막 한 틱 전에는 서리로 차단하고 발동한 순간부터는 방패에 피해를 준다', () => {
+  for (const early of [true, false]) {
+    const g = fresh(8)
+    startWave(g)
+    step(g, early ? 3.96 : 3.98)
+    assert.ok(build(g, 3, 'frost'))
+    step(g, early ? .04 : .02)
+    const guard = g.enemies[0]
+    assert.ok(guard.slow > 0)
+    assert.equal(guard.barrier, early ? 0 : guard.maxHp - 14)
+    assert.equal(guard.hp, early ? guard.maxHp - 14 : guard.maxHp)
+    assert.deepEqual(g.effects.filter(f => f.text).map(f => f.text), [early ? '차단' : '방패'])
+    assert.ok(validGame(g))
+  }
+})

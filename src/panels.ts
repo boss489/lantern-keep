@@ -48,7 +48,9 @@ function routeChart(g:Game) {
       const count=lane.filter(x=>x===k).length
       return `<span aria-label="${ENEMIES[k].name} ${count}마리">${art(k,28)}×${count}</span>`
     }).join('')
-    const warning=boss&&lane.includes(boss)?ENEMIES[boss].name:g.mode==='relay'&&g.stage===12&&i!==2?'부하 속도 +25%':''
+    const warning=boss&&lane.includes(boss)?ENEMIES[boss].name:
+      lane.includes('guard')?'파수꾼 '+lane.filter(k=>k==='guard').length+'마리':
+      g.mode==='relay'&&g.stage===12&&i!==2?'부하 속도 +25%':''
     return `<div class="route" style="--lane:${color}">
       <svg viewBox="-20 -20 400 490" width="46" height="56" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
         <path d="${lines.join('')}" stroke="#415371" stroke-width="24"/>
@@ -66,7 +68,7 @@ function routeChart(g:Game) {
     <strong>웨이브 ${index+1} · 총 ${wave.length}마리</strong>
     <small>${group>1?group+'마리씩 동시 출발':(arrivalPath(g,index+1,0)+1)+'번 길부터 출발'} · 소환·분열 제외</small>
     <div class="lanes">${rows}</div>
-    <p class="advice">${shield||boss==='tide'?icon('shield'):icon('compass')}${tip}</p>
+    <p class="advice">${shield||boss==='tide'||lead==='guard'?icon('shield'):icon('compass')}${tip}</p>
   </section>`
 }
 export function intel(g:Game,p:Profile,focus:TowerKind|null) {
@@ -109,21 +111,23 @@ function towerPage(p:Profile,k:TowerKind) {
 }
 
 function foePage(p:Profile,k:EnemyKind) {
-  const e=ENEMIES[k],{trait,tower}=threats[k],{stage,wave}=firstEncounter(k)
+  const e=ENEMIES[k],{trait,tower}=threats[k],{stage,wave,trial}=firstEncounter(k)
   const tactic:Record<EnemyKind,string>={
     puff:'꽃불 피해가 20% 늘어요.',dash:'후반 길목까지 서리가 닿게 해 보세요.',
     shell:'갑옷을 무시하고 한 마리에 집중해요.',moth:'연쇄 공격으로 무리를 노려 보세요.',
     bud:'갈라진 뒤에도 폭발 범위에 남도록 해 보세요.',sage:'치유할 틈을 주지 않게 화력을 모아 보세요.',
     wisp:'둔화가 풀리면 다시 질주할 수 있어요.',crown:'소환된 몽실이도 폭발에 휘말려요.',
+    guard:'숫자가 뜨면 서리로 차단하세요. 번개는 방패에 3배로 강해요.',
     tide:'방패가 깨지면 피해가 원래대로 돌아와요.',eclipse:'사거리를 늘리면 포효 범위 밖에서도 공격해요.'
   }
   return `<div class="folio">
     <div class="portrait">${art(k,68)}<div><small>${p.seen.includes(k)?'만난 그림자':'미발견'} · ${e.boss?'보스 · ':''}${trait}</small>
-      <h2>${e.name}</h2><small>첫 등장 · ${stageNo(stage)} 웨이브 ${wave}</small></div></div>
+      <h2>${e.name}</h2><small>첫 등장 · ${trial??stageNo(stage)} 웨이브 ${wave}</small></div></div>
     <div class="measures"><span>기본 체력 <b>${e.hp}</b></span><span>기본 속도 <b>${e.speed}칸/초</b></span></div>
     <p>${e.description}</p>
     ${btn('book:'+tower,art(tower,40,p.skin)+'<span><strong>'+TOWERS[tower].name+'</strong>'+tactic[k]+'</span>'+icon('next',16),'matchup')}
-    ${btn('practice:'+stage,icon('play',14)+' 자유 도전 · '+stageNo(stage)+' 처음부터','secondary wide')}
+    ${trial?btn('trials:'+stage,icon('shield',16)+' '+trial+' · 무료 시련','secondary wide'):
+      btn('practice:'+stage,icon('play',14)+' 자유 도전 · '+stageNo(stage)+' 처음부터','secondary wide')}
   </div>`
 }
 
@@ -140,7 +144,7 @@ export function book(p:Profile,enemy:boolean,selection:string) {
   return panel('왕국 도감',`<div class="library"><div>
     <div class="row tabs">
       ${btn('book','마법탑 '+p.built.length+'/'+towerKeys.length,enemy?'secondary':'primary')}
-      ${btn('enemies','그림자 '+p.seen.length+'/10',enemy?'primary':'secondary')}</div>
+      ${btn('enemies','그림자 '+p.seen.length+'/'+foes.length,enemy?'primary':'secondary')}</div>
     <div class="gallery${enemy?'':' tower-gallery'}">${gallery}</div>
     <small class="ledger">${icon('check',15)} 전투를 마치면 ${enemy?'만난 그림자를':'세운 탑을'} 기록해요.</small>
     </div>${enemy?foePage(p,foe):towerPage(p,tower)}</div>`)
@@ -316,9 +320,9 @@ export function trials(p:Profile,stage?:number,back='challenge') {
   const trial=TRIALS.find(t=>t.id===stage)??TRIALS.find(t=>p.trials?.[t.id]?.medal!==3)??TRIALS[0]
   const tabs=TRIALS.map(t=>{
     const rank=p.trials?.[t.id]?.medal??0
-    const name=TOWERS[t.towers[0]].name
-    return btn('trials:'+t.id,`${art(t.towers[0],47,p.skin)}<b>${name}</b>
-      <small>${rank?medal(rank,16)+medalNames[rank]:'도전 가능'}</small>`,
+    const name=t.escort?ENEMIES.guard.name:TOWERS[t.towers[0]].name
+    return btn('trials:'+t.id,`${art(t.escort?'guard':t.towers[0],47,p.skin)}<b>${name}</b>
+      <small>${rank?medal(rank,14)+medalNames[rank]:'도전'}</small>`,
       t===trial?'viewing':'',false,`${name} 시련 ${medalNames[rank]}${t===trial?' 선택됨':''}`)
   }).join('')
   return panel('마법탑 시련',`<div class="relay-route trial-tabs">${tabs}</div>

@@ -218,6 +218,8 @@ export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,sell
       ready&&g.stage===1&&g.towers.length===1&&g.wave===0?'<b>탑을 더 세우거나 웨이브를 시작하세요.</b>':
       g.beacon&&!boss?`<b class="counter">${formation(g,waveIndex(g)).tip}</b>`:
       trial?.towers.includes('prism')?prism?beamHint(g,prism):'<b>광선탑과 별빛탑 사이에 길을 두세요.</b>':
+      trial?.escort?ready?`<b>파수꾼 · ${report.lanes.flatMap((lane,i)=>lane.includes('guard')?[i+1]:[]).join('·')}번 길 입구를 서리로 지키세요.</b>`:
+        `<b>${threats.guard.hint}</b>`:
       trial?.charged?`<b>번개 표식 · ${['윗길','교차로','아랫길'][waveIndex(g)]}의 탑이 더 강해요.</b>`:
       trial?.needsFrost?'<b>서리로 늦춘 적만 별빛탑이 노려요.</b>':
       trial?.noUpgrade?'<b>새싹이가 갈라질 때 꽃불로 잡으세요.</b>':

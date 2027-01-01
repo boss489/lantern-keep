@@ -87,11 +87,15 @@ try{
         await check('enemy '+k)
       }
     }
-    await tap('close')
+    await tap('enemies','enemies:guard')
+    await check('guard');await shot('guard-'+width)
+    assert.match(await page.locator('.folio').innerText(),/물결 호위대 웨이브 1/)
+    await tap('trials:8');await check('escort');await shot('escort-'+width)
+    await tap('enemies:guard','close')
   }
   await tap('quick:relay','close','quick:trials','close','quick:expedition','close')
   assert.deepEqual(await read(),fresh)
-  console.log('PASS no progress from browsing, all 16 entries, trial link and three shortcuts')
+  console.log('PASS no progress from browsing, all 17 entries, trial link and three shortcuts')
   await size(320,568)
   await tap('book','enemies','enemies:eclipse','practice:12')
   assert.equal((await read())!.game!.mode,'free')

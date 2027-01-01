@@ -27,6 +27,9 @@ export const TOWERS: Record<TowerKind, TowerSpec> = {
   },
 }
 
+export const GUARD_DELAY = 4
+export const GUARD_RADIUS = 90
+
 export const ENEMIES: Record<EnemyKind, EnemySpec> = {
   puff: { name: '몽실이', description: '솜뭉치처럼 몰려다녀요. 꽃불에 약해요.', hp: 56, speed: 58 },
   dash: { name: '깡총이', description: '길을 절반 지나면 30% 빨라져요. 서리로 붙잡으세요.', hp: 43, speed: 85 },
@@ -38,6 +41,10 @@ export const ENEMIES: Record<EnemyKind, EnemySpec> = {
   crown: { name: '가시 사슴왕', description: '4초마다 몽실이 둘을 불러요. 꽃불로 무리를 정리하세요.', hp: 560, speed: 34, boss: true },
   tide: { name: '파도령', description: '5초마다 물결 방패를 만들어요. 번개는 방패에 세 배로 강해요.', hp: 780, speed: 36, boss: true },
   eclipse: { name: '그믐용', description: '4초마다 96칸 안의 탑을 1초간 멈춰요. 공격할 자리를 나눠 두세요.', hp: 1040, speed: 33, boss: true },
+  guard: {
+    name: '파수꾼', hp: 88, speed: 54,
+    description: `${GUARD_DELAY}초 뒤 한 번, 자신과 같은 길의 동료(반경 ${GUARD_RADIUS}칸)에게 최대 체력만큼 방패를 씌워요.`,
+  },
 }
 
 export const PERKS: Record<string, Perk> = {

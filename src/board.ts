@@ -1,3 +1,4 @@
+import { GUARD_DELAY } from './balance'
 import { laneColors } from './scouting'
 import { lit } from './expedition'
 import { drawEnemy, drawKeep, drawTower } from './art'
@@ -7,7 +8,7 @@ import { disk, glow, ground, type Ctx } from './landscape'
 import type { Effect, Game, Point, Skin, Stage, TowerKind } from './model'
 
 export const color = { star:'#ffcc57', frost:'#67edff', bloom:'#ff8eb0', volt:'#d19bff', bell:'#87f0a4', prism:'#58ffdb',
-  boss:'#fe607f', spawn:'#c2acff', death:'#fff2b5', leak:'#ff593e', hit:'#ffedba', heal:'#60ff8f' }
+  ward:'#73e7ff', boss:'#fe607f', spawn:'#c2acff', death:'#fff2b5', leak:'#ff593e', hit:'#ffedba', heal:'#60ff8f' }
 
 function ring(c:Ctx, x:number, y:number, radius:number, col:string, w=2) {
   c.beginPath();c.arc(x,y,radius,0,Math.PI*2)
@@ -52,7 +53,12 @@ function spell(c:Ctx,fx:Effect) {
     glow(c,x,y,(1-a)*24+1,col)
     disk(c,x,y,(1-a)*5+.2,'#fffae1')
   }
-  if(fx.text) label(c,Math.max(28,Math.min(332,x)),Math.max(15,y-16-18*a),fx.text,col,kind==='boss'?14:12)
+  if(fx.text){
+    if(kind==='ward'||kind==='frost'){
+      c.globalAlpha=Math.min(1,3*(1-a))
+      label(c,x,Math.max(17,y-37-14*a),fx.text,kind==='ward'?'#fff4a7':'#baffff',16)
+    }else label(c,Math.max(28,Math.min(332,x)),Math.max(15,y-16-18*a),fx.text,col,kind==='boss'?14:12)
+  }
   c.restore()
 }
 
@@ -158,6 +164,19 @@ function ward(c:Ctx,x:number,y:number){
   c.fillStyle='#116ca1';c.fill();c.lineWidth=2;c.strokeStyle='#bffcff';c.stroke()
   c.fillStyle='#fff7a9';c.scale(.55,.55);c.fill(bolt)
   c.restore()
+}
+
+// Draw last so a crossing, a spell or another shadow cannot hide the warning.
+function guardClock(c:Ctx,x:number,y:number,left:number) {
+  // Move from the outside of the entrance to above the horizontal road.
+  const turn=Math.max(0,Math.min(1,(y-82)/44))
+  x+=(x<180?-32:32)*(1-turn)
+  const cy=Math.max(15,y-42*turn),col=left<=1?'#ff9c76':'#ffe481'
+  disk(c,x,cy,14,'#102139')
+  c.beginPath()
+  c.arc(x,cy,12,-Math.PI/2,Math.PI*(2*left/GUARD_DELAY-.5))
+  c.lineWidth=3;c.strokeStyle=col;c.stroke()
+  label(c,x,cy+5,String(Math.ceil(left)),col,15)
 }
 
 export class Board {
@@ -271,7 +290,7 @@ export class Board {
       c.globalAlpha=.68;drawTower(c,ghost.kind,pt.x,pt.y-10,47,1,t,skin);c.globalAlpha=1
     }
     for (const m of [...g.enemies].sort((a,b)=>a.y-b.y)) {
-      const {x,y}=m, size=ENEMIES[m.kind].boss?53:29
+      const {x,y}=m, size=ENEMIES[m.kind].boss?53:m.kind==='guard'?36:29
       if(m.slow>0) {
         if(trial?.needsFrost)ring(c,x,y-3,size*.63,'#9affff')
         disk(c,x,y+6,size*.53,'#90ecffb0',7)
@@ -290,6 +309,9 @@ export class Board {
       c.fillRect(x-w/2,h,w*Math.max(0,m.hp/m.maxHp),3)
     }
     for(const fx of g.effects)spell(c,fx)
+    if(trial?.escort)for(const e of g.enemies){
+      if(e.kind==='guard'&&e.ability>0)guardClock(c,e.x,e.y,e.ability)
+    }
     if(frozen){
       label(c,180,25,'시간등 · '+frozen.toFixed(1)+'초','#ffef9c',16)
       ring(c,180,225,190-45*frozen,'#fff7cc7d',4)

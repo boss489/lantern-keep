@@ -1,6 +1,6 @@
 export const standardTowers = ['star','frost','bloom','volt','bell'] as const
 export type TowerKind = typeof standardTowers[number] | 'prism'
-export type EnemyKind = 'puff' | 'dash' | 'shell' | 'moth' | 'bud' | 'sage' | 'wisp' | 'crown' | 'tide' | 'eclipse'
+export type EnemyKind = 'puff' | 'dash' | 'shell' | 'moth' | 'bud' | 'sage' | 'wisp' | 'crown' | 'tide' | 'eclipse' | 'guard'
 export type Mode = 'campaign' | 'free' | 'daily' | 'relay' | 'trial' | 'expedition'
 export type Skin = 'default' | 'rose' | 'moon' | 'jade'
 export interface Training { power:number; life:number; gold:number }
@@ -22,7 +22,7 @@ export interface Enemy extends Point {
   elapsed:number; ability:number; barrier:number
 }
 export interface Effect extends Point {
-  kind:TowerKind|'hit'|'death'|'heal'|'leak'|'boss'|'spawn'
+  kind:TowerKind|'hit'|'death'|'heal'|'leak'|'boss'|'spawn'|'ward'
   from?:Point; radius?:number; text?:string; age:number; duration:number
 }
 export interface Game {

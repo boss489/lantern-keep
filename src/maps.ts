@@ -135,7 +135,7 @@ const layouts = [
 // Read left to right in spawn order. Groups are spaced for readability only.
 const key: Record<string, EnemyKind> = {
   p: 'puff', d: 'dash', s: 'shell', m: 'moth', b: 'bud', h: 'sage', w: 'wisp',
-  C: 'crown', T: 'tide', E: 'eclipse',
+  g: 'guard', C: 'crown', T: 'tide', E: 'eclipse',
 }
 
 export const parseWave = (wave: string) => Array.from(wave.replaceAll(' ', ''), symbol => key[symbol])
