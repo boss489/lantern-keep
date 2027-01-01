@@ -132,7 +132,7 @@ function refresh(g:Game) {
     if(node('turn').textContent!==label)node('turn').textContent=label
   }
   const fog=engine.fogClock(g)
-  const key=[fog?.active,g.beacon?.lower,g.phase,g.wave,g.gold,g.life,pad,kind,selling,selected?.level,boss?.id,
+  const key=[fog?.active,g.beacon?.lower,g.phase,g.wave,g.gold,g.life,pad,kind,selling,selected?.level,selected?.focus,boss?.id,
     !!g.enemies.length,g.light?.used,!!g.light?.left].join('/')
   if (key!==lastCommand){
     lastCommand=key
@@ -162,8 +162,9 @@ function refresh(g:Game) {
     stage.pads.forEach((_,i)=>{
       const t=g.towers.find(t=>t.pad===i)
       const charged=lit(g,i)?' 등대 조명':trial?.charged?.[current-1].includes(i)?' 번개 표식':''
+      const focus=t?.focus==='sage'?' 술사 우선':''
       const cover=fog&&t?.kind!=='bell'?(engine.sheltered(g,i)?' 종루 보호':' 안개에 노출'):''
-      app.querySelector('[data-do="pad:'+i+'"]')!.setAttribute('aria-label',(i+1)+'번 자리 '+(t?engine.TOWERS[t.kind].name+' '+t.level+'단계':'비어 있음')+charged+cover)
+      app.querySelector('[data-do="pad:'+i+'"]')!.setAttribute('aria-label',(i+1)+'번 자리 '+(t?engine.TOWERS[t.kind].name+' '+t.level+'단계':'비어 있음')+charged+cover+focus)
     })
   }
   if(fog){
@@ -441,6 +442,7 @@ function handle(action:string,arg:string) {
       if(g.mode==='campaign'&&g.stage===1)p.tutorial=true
       cue('build',.4,1,12);resetPick();save()
     }break
+    case 'focus':if(engine.toggleFocus(g,pad))save();break
     case 'upgrade':if(engine.upgrade(g,pad)){
       cue('bell',.23,1.15,12);resetPick();save();note='강화 완료 · '+built!.level+'단계'
     }break

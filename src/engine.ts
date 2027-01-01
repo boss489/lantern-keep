@@ -108,6 +108,16 @@ export function build(g: Game, pad: number, kind: TowerKind): boolean {
   if (!g.built.includes(kind)) g.built.push(kind)
   return true
 }
+// This optional field is used only inside the new trial. Older saves have
+// no field, which means the original, closest-to-keep targeting.
+export function toggleFocus(g: Game, pad: number): boolean {
+  const t = g.towers.find(t => t.pad === pad)
+  if (!controllable(g) || !trialOf(g)?.hunt || t?.kind !== 'star') return false
+  if (t.focus === 'sage') delete t.focus
+  else t.focus = 'sage'
+  return true
+}
+
 export function upgrade(g: Game, pad: number): boolean {
   const t = g.towers.find(t => t.pad === pad)
   if (!controllable(g) || trialOf(g)?.noUpgrade || !t || t.level >= 3 || upgradeCost(t) > g.gold) return false
@@ -374,7 +384,8 @@ function fire(g: Game, t: Tower) {
   for (const e of g.enemies) {
     if (e.hp <= 0 || (needsFrost && !e.slow) || separation(e, from) > reach) continue
     const left = routes[g.stage - 1][e.path].total - e.distance
-    if (left < best) {
+    if (target && t.focus === 'sage' && target.kind === 'sage' && e.kind !== 'sage') continue
+    if (left < best || (t.focus === 'sage' && e.kind === 'sage' && target?.kind !== 'sage')) {
       best = left
       target = e
     }
@@ -530,6 +541,7 @@ export function validGame(value: unknown): value is Game {
   }
   if (!Array.isArray(g.towers) || g.towers.length > stage.pads.length ||
     !g.towers.every(t => t && integer(t.pad, stage.pads.length - 1) && g.built.includes(t.kind) &&
+      ((t.focus === undefined) || (trial?.hunt && t.kind === 'star' && t.focus === 'sage')) &&
       integer(t.level, 3) && t.level > 0 && integer(t.shots, 100000) && bounded(t.cd, 2) &&
       t.spent === TOWERS[t.kind].cost + (t.level >= 2 ? upgradeCost({ ...t, level: 1 }) : 0)
         + (t.level >= 3 ? upgradeCost({ ...t, level: 2 }) : 0)) ||

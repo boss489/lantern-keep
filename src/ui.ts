@@ -201,6 +201,7 @@ export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,sell
     detail=`<b style="color:${color[tower.kind]}">${spec.name} Lv.${tower.level}</b><span>${selling?stats(g,tower):comparison(g,tower)}</span>`
     buttons=close('deselect')+(selling?
       btn('sell','판매 확정 '+money('flame','+'+refund(tower)),'danger')+btn('cancel-sell','취소','secondary'):
+      (trial?.hunt&&tower.kind==='star'?btn('focus',tower.focus==='sage'?'술사 우선':'앞선 적','secondary focus-button',false,'표적 전환 · '+(tower.focus==='sage'?'술사 우선':'앞선 적')):'')+
       btn('ask-sell','판매 '+money('flame',refund(tower)),'secondary')+
       btn('upgrade',trial?.noUpgrade?'강화 금지':tower.level===3?'최고 등급':'강화 '+money('flame',cost),'primary',trial?.noUpgrade||tower.level===3||cost>g.gold))
   } else if(info&&kind) {
@@ -229,6 +230,7 @@ export function command(g:Game,pad:number,kind:TowerKind|null,guide:boolean,sell
       g.beacon&&!boss?`<b class="counter">${formation(g,waveIndex(g)).tip}</b>`:
       trial?.towers.includes('prism')?prism?beamHint(g,prism):'<b>광선탑과 별빛탑 사이에 길을 두세요.</b>':
       trial?.fog?`<b>안개가 끼면 초록 테두리 밖의 별빛탑 사거리 −${FOG_PENALTY}</b>`:
+      trial?.hunt?'<b>별빛탑으로 술사를 먼저 잡고 꽃불로 무리를 막으세요.</b>':
       trial?.escort?ready?`<b>파수꾼 · ${report.lanes.flatMap((lane,i)=>lane.includes('guard')?[i+1]:[]).join('·')}번 길 입구를 서리로 지키세요.</b>`:
         `<b>${threats.guard.hint}</b>`:
       trial?.charged?`<b>번개 표식 · ${['윗길','교차로','아랫길'][waveIndex(g)]}의 탑이 더 강해요.</b>`:

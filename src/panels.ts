@@ -330,8 +330,8 @@ export function trials(p:Profile,stage?:number,back='challenge') {
   const trial=TRIALS.find(t=>t.id===stage)??TRIALS.find(t=>p.trials?.[t.id]?.medal!==3)??TRIALS[0]
   const tabs=TRIALS.map(t=>{
     const rank=p.trials?.[t.id]?.medal??0
-    const name=t.escort?ENEMIES.guard.name:TOWERS[t.towers[0]].name
-    return btn('trials:'+t.id,`${art(t.escort?'guard':t.towers[0],47,p.skin)}<b>${name}</b>
+    const name=t.hunt?'술사':t.escort?ENEMIES.guard.name:TOWERS[t.towers[0]].name
+    return btn('trials:'+t.id,`${art(t.hunt?'sage':t.escort?'guard':t.towers[0],47,p.skin)}<b>${name}</b>
       <small>${rank?medal(rank,14)+medalNames[rank]:'도전'}</small>`,
       t===trial?'viewing':'',false,`${name} 시련 ${medalNames[rank]}${t===trial?' 선택됨':''}`)
   }).join('')

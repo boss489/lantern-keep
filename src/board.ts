@@ -319,6 +319,11 @@ export class Board {
       const active=g.effects.find(e=>e.from&&e.from.x===x&&e.age<.15&&e.kind===tw.kind)
       const height=active?51:48
       drawTower(c,tw.kind,x,y-10,height,tw.level,t,skin)
+      if(tw.focus==='sage'){
+        disk(c,x+16,y-22,10,'#244c44')
+        ring(c,x+16,y-22,10,'#d2ffad',1.5)
+        label(c,x+16,y-18,'술','#efffdc',12)
+      }
       if(fog?.active&&tw.kind==='star'&&!sheltered(g,tw.pad)){
         disk(c,x+16,y-22,10,'#192e57')
         ring(c,x+16,y-22,10,'#b9eeff',1.5)
@@ -340,6 +345,10 @@ export class Board {
         label(c,x+12,y-10,'❄','#baf7ff')
       }
       drawEnemy(c,m.kind,x,y-3,size,(frozen?0:t)+m.id)
+      if(trial?.hunt&&m.kind==='sage'){
+        ring(c,x,y-3,size*.63,'#e0ffa3',1.5)
+        label(c,x,y-27,Math.ceil(m.ability*10)/10+'s','#ecffcd',10)
+      }
       if(frozen)ring(c,x,y-3,size*.62,'#fff9c4')
       if(m.barrier>0){
         disk(c,x,y-3,size*.59,'#33ceff44')

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { build, choose, createGame, damage, fogClock, interval, range, sell, sheltered, startWave, step, upgrade, validGame } from '../src/engine'
+import { build, choose, createGame, damage, fogClock, interval, range, sell, sheltered, startWave, step, toggleFocus, upgrade, validGame } from '../src/engine'
 import { STAGES } from '../src/maps'
 import { canUseBell, finish, newProfile, ProfileStore } from '../src/profile'
 import { stageFor } from '../src/relay'
@@ -22,6 +22,7 @@ function play(plan: TrialPlan) {
   assert.deepEqual(g.training, emptyTraining)
   for (const [i, orders] of plan.waves.entries()) {
     for (const order of orders) assert.ok(typeof order === 'number' ? upgrade(g, order) : build(g, ...order))
+    for(const pad of plan.focus?.[i]??[])assert.ok(toggleFocus(g,pad))
     assert.ok(startWave(g))
     step(g, 2.3)
     const copy = structuredClone(g)
@@ -285,4 +286,54 @@ test('종루의 보호와 공속 지원은 강화·판매·복원 직후 같은 
     assert.equal(fogClock(regular),undefined)
     assert.equal(range(regular,regular.towers[0]),103)
   }
+})
+
+
+test('버섯술사 사냥은 우선 표적을 바꾸지 않으면 두 전술 모두 패배한다', () => {
+  for(const plans of trialPlans){
+    const plan=plans.find(p=>p.stage===7)!
+    const g=fresh(7)
+    for(const [i,orders] of plan.waves.entries()){
+      for(const order of orders)assert.ok(typeof order==='number'?upgrade(g,order):build(g,...order))
+      startWave(g);step(g,90)
+      if(g.phase==='lost')break
+      choose(g,plan.perks[i])
+    }
+    assert.equal(g.phase,'lost')
+    assert.equal(g.wave,2)
+  }
+})
+
+test('술사 우선은 시련 전용이고 실제 표적 및 저장 상태에 반영된다', () => {
+  const g=fresh(7)
+  assert.ok(build(g,0,'star') && build(g,1,'bloom'))
+  assert.ok(!toggleFocus(g,1))
+  startWave(g)
+  step(g,2.4)
+  const star=g.towers[0]
+  const front=g.enemies.find(e=>e.kind==='shell')!
+  const sage=g.enemies.find(e=>e.kind==='sage')!
+  assert.ok(front&&sage)
+  const old=structuredClone(g)
+  for(const game of [g,old]){
+    game.towers=game.towers.slice(0,1)
+    game.towers[0].cd=0
+    game.enemies=game.enemies.filter(e=>e.id===front.id||e.id===sage.id)
+    game.nextSpawn=1.5
+  }
+  assert.ok(toggleFocus(g,0));assert.equal(star.focus,'sage')
+  step(g,.02);step(old,.02)
+  const shot=(game:typeof g)=>game.effects.filter(e=>e.kind==='star').at(-1)!
+  assert.ok(Math.hypot(shot(g).x-g.enemies.find(e=>e.id===sage.id)!.x,shot(g).y-g.enemies.find(e=>e.id===sage.id)!.y)<.01)
+  assert.ok(Math.hypot(shot(old).x-old.enemies.find(e=>e.id===front.id)!.x,shot(old).y-old.enemies.find(e=>e.id===front.id)!.y)<.01)
+  assert.ok(validGame(g))
+  const store=memory(), p=store.load();p.game=g
+  assert.ok(store.save(p))
+  const restored=store.load().game!
+  assert.deepEqual(restored,g)
+  assert.ok(toggleFocus(restored,0)&&restored.towers[0].focus===undefined)
+  assert.ok(!validGame({...g,towers:g.towers.map(t=>({...t,focus:'bad'}))}))
+  const campaign=createGame(7,'campaign',emptyTraining,'legacy','2027-01-02',0)
+  assert.ok(build(campaign,0,'star')&&!toggleFocus(campaign,0)&&validGame(campaign))
+  assert.ok(!validGame({...campaign,towers:[{...campaign.towers[0],focus:'sage'}]}))
 })

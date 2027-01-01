@@ -16,7 +16,7 @@ export interface EnemySpec {
   name:string; description:string; hp:number; speed:number; boss?:boolean
 }
 export interface Perk { name:string; description:string }
-export interface Tower { pad:number; kind:TowerKind; level:number; spent:number; cd:number; shots:number }
+export interface Tower { pad:number; kind:TowerKind; level:number; spent:number; cd:number; shots:number; focus?:'sage' }
 export interface Enemy extends Point {
   id:number; kind:EnemyKind; path:number; distance:number; hp:number; maxHp:number; slow:number
   elapsed:number; ability:number; barrier:number

@@ -13,6 +13,7 @@ interface Trial extends Stage {
   needsFrost?: boolean
   escort?: boolean
   fog?: boolean
+  hunt?: boolean
   group: number
   gap: number
   health: number
@@ -65,6 +66,12 @@ export const TRIALS: Trial[] = [
     fog: true, rule: '안개 속 사거리 −' + FOG_PENALTY, group: 2, gap: .86, health: 1.7,
     tip: `안개가 ${FOG_SECONDS}초마다 끼고 걷혀요. 두 길이 만나는 곳에 종루를 세우세요. 초록 테두리가 있는 자리에서는 별빛탑의 사거리가 줄지 않아요.`,
     waves: ['ddpp ddpp ddpp', 'ddss ddpp ssdd ppdd', 'ssdd ppdd ssdd ddss ppdd'].map(parseWave),
+  },
+  {
+    ...STAGES[6], name: '버섯술사 사냥', towers: ['star', 'bloom'], gold: 245, par: 396,
+    hunt: true, rule: '별빛탑 표적 전환', group: 2, gap: .7, health: 1.5,
+    tip: '별빛탑을 누른 후 앞선 적/술사 우선 표적을 바꾸세요. 버섯술사가 동료를 치유하기 전에 잡고 꽃불로 새싹 무리를 정리하세요.',
+    waves: ['sshh bbpp sshh bbpp', 'bbhh bbss hhpp bbss hhbb', 'sshh bbpp hhbb hhss bbdd hhbb'].map(parseWave),
   },
 ]
 export const trialFor = (stage: number) => TRIALS.find(t => t.id === stage)

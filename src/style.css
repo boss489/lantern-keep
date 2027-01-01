@@ -119,6 +119,7 @@ nav .ready::after{content:"";position:absolute;top:0;right:calc(50% - 19px);back
 .towers .unavailable{filter:saturate(.4);opacity:.7}
 #command{display:flex;gap:7px}
 #command button:not(.square){flex:1;padding:4px 6px}
+#command:has(.focus-button) button:not(.square){font-size:12px;min-width:0;padding:3px 2px}
 
 #overlay:not(:empty){position:fixed;inset:0;background:#050e20b8;display:grid;place-items:center;z-index:5;
  padding:calc(12px + var(--top)) calc(12px + var(--right)) calc(12px + var(--bottom)) calc(12px + var(--left));
@@ -270,7 +271,7 @@ article strong{font-size:15px}
 }
 
 .medal{display:inline-flex;vertical-align:middle;filter:drop-shadow(0 2px 2px #08142980)}
-.trial-tabs{grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+.trial-tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
 .trial-tabs canvas{max-width:100%}
 .trial-tabs button{min-height:44px}
 .trial-tabs small,.medal-guide span,#trial-meter span{display:flex;align-items:center;justify-content:center;gap:3px}
@@ -533,7 +534,7 @@ div.frontier{flex-direction:column;justify-content:center}
   .trial-tabs{grid-template-columns:repeat(12,minmax(0,1fr));gap:4px}
   .trial-tabs button{grid-column:span 3;display:grid;grid-template-columns:auto auto;
     align-content:center;gap:0 2px;font-size:12px;padding:1px 0;border-radius:11px}
-  .trial-tabs button:nth-child(n+5){grid-column:span 4}
+
   .trial-tabs button canvas{grid-row:span 2;max-width:24px}
 }
 @media(max-width:450px),(orientation:landscape) and (max-height:500px){

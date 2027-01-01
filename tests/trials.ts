@@ -72,7 +72,17 @@ async function play(browser:Browser, index:number) {
           // One frost tower downstream lets both guards cast before it can fire.
           await tap('pad:6');await tap('tower:frost');await tap('build')
         }
-        await fast();await tap('wave')
+        if(t.hunt) {
+          for(const order of plan.waves[0]){
+            assert.ok(Array.isArray(order))
+            await tap('pad:'+order[0]);await tap('tower:'+order[1]);await tap('build')
+          }
+          await fast();await tap('wave')
+          await button('perk:'+plan.perks[0]).waitFor()
+          await tap('perk:'+plan.perks[0])
+          await tap('pad:'+plan.waves[1][0]);await tap('upgrade')
+        } else await fast()
+        await tap('wave')
         if(t.escort){await page.waitForTimeout(1530);await capture('escort-cast')}
         await button('retry').waitFor()
         await capture('loss')
@@ -106,6 +116,14 @@ async function play(browser:Browser, index:number) {
             if(t.fog&&order[1]==='bell')await capture('bell-preview')
             await tap('build')
           }
+        }
+        for(const target of plan.focus?.[w]??[]){
+          await tap('pad:'+target)
+          assert.match(await button('focus').innerText(),/앞선 적/)
+          await tap('focus')
+          assert.match(await button('focus').innerText(),/술사 우선/)
+          assert.equal((await read()).game!.towers.find(t=>t.pad===target)?.focus,'sage')
+          await capture('hunt-focus');await tap('deselect')
         }
         if(t.fog&&!w){
           const covered=await page.locator('.pad[aria-label*="별빛탑"][aria-label*="종루 보호"]').count()
@@ -170,13 +188,17 @@ async function play(browser:Browser, index:number) {
             await page.waitForFunction(()=>/^안개 · [34]/.test(document.querySelector('#fog-clock')?.textContent??''))
           }else await page.waitForTimeout(1500)
           await capture('battle-'+t.id)
-          if(t.id===5||t.id===6||t.escort||t.fog){
+          if(t.id===5||t.id===6||t.escort||t.fog||t.hunt){
             await tap('pause');await reload('restart')
             if(t.fog){
               const run=(await read()).game!,clock=fogClock(run)!
               assert.ok(clock.active)
               assert.ok((await page.locator('.sheet').innerText()).includes('안개 · '+clock.seconds.toFixed(1)+'초 뒤 맑음'))
               log('fog resumed at '+run.time.toFixed(2)+'s with '+clock.seconds+'s left')
+            }
+            if(t.hunt){
+              assert.equal((await read()).game!.towers.filter(t=>t.focus==='sage').length,1)
+              log('target priority survived mid-wave reload')
             }
             await capture('resume-'+t.id)
             if(index){
@@ -220,6 +242,7 @@ async function play(browser:Browser, index:number) {
       assert.deepEqual([p.stars,p.training,p.receipts,p.claimed,p.adDay,p.dailyDay,p.relay],
         [Array(12).fill(0),emptyTraining,[],[],'','',undefined])
       log(t.name+' '+JSON.stringify(r)+' coins='+p.coins+' gems='+p.gems+' kills='+p.stats.kills)
+      if(t.hunt)assert.equal(r.bestSpent,396)
       if(t.fog)assert.equal(r.bestSpent,index?421:456)
       if(t.escort){
         assert.ok(p.seen.includes('guard'))
@@ -265,7 +288,7 @@ async function play(browser:Browser, index:number) {
     throw error
   } finally {await page.close()}
 }
-const browser=await chromium.launch()
+const browser=await chromium.launch(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})
 try {
   console.log('Chromium '+browser.version())
   const results=await Promise.allSettled(trialPlans.map((_,i)=>play(browser,i)))
